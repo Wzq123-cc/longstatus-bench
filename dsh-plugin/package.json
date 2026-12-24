@@ -7,6 +7,18 @@
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Wzq123-cc/longstatus-bench.git",
+    "directory": "dsh-plugin"
+  },
+  "homepage": "https://github.com/Wzq123-cc/longstatus-bench/tree/main/dsh-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/Wzq123-cc/longstatus-bench/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "lib",
     "cordis.patch.yml",

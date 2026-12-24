@@ -53,6 +53,19 @@ Cookie 持久化说明：
 
 ## 使用
 
+**方式 A：从 npm 安装（推荐）**
+
+1. 打开 DSH 的「插件」→「添加插件」，输入 npm 包名（也可固定版本）：
+
+   ```text
+   dsh-longstatus-monitor
+   ```
+
+   或 `dsh-longstatus-monitor@0.9.0`。
+2. 点击「安装」→「立即启用」，刷新 DSH 页面，右下角出现「任务监视」浮窗。
+
+**方式 B：从仓库本地目录安装（未发布时或用最新源码时）**
+
 1. 获取仓库：`git clone https://github.com/Wzq123-cc/longstatus-bench.git`（或从 GitHub 下载 ZIP 并解压）。
 2. DSH 插件页「插件」→「添加插件」→ 输入本地目录（把路径换成你机器上的实际下载位置）：
 
