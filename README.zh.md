@@ -70,8 +70,9 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 | `slow_clean` | 约 10 秒正常下载，无故障 | 是 |
 | `slow_stall_then_ok` | 约 10 秒下载，中途停 4 秒后恢复 | 是 |
 | `slow_retry_503_then_ok` | 第一次 503，重试后约 10 秒下载成功 | 是 |
+| `multi_parallel` | 两个并发慢下载（约 10–14 秒），带全局进度工具 | 是 |
 
-本地 mock 服务是确定性的（固定随机种子），可离线复现。Agent 可用工具：`start_download`、`check_download`、`wait_download`；工具调用之间 Agent 可以输出文本消息。
+本地 mock 服务是确定性的（固定随机种子），可离线复现。Agent 可用工具：`start_download`、`check_download`、`wait_download`、`check_all_downloads`（每个 job 摘要 + 全局百分比/字节/完成数）、`wait_any_download`（等待任意未完成 job 或新事件后返回全局视图）；工具调用之间 Agent 可以输出文本消息。
 
 人工抽检流程见 [`docs/SPOT_CHECK.md`](docs/SPOT_CHECK.md)（`scripts/spot_check.py` 导出抽检表与上下文，填写后可计算与 judge 的一致率）。
 
@@ -85,9 +86,11 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 长时场景与事件驱动干预见 [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md)：约 10–15 秒的下载中，base/verbose 的主动提及率为 **0%**、最长无更新 10–15 秒；事件驱动干预（`--prompt eventful`）让 `slow_stall_then_ok` 与 `slow_retry_503_then_ok` 的主动提及率达到 **100%**（n=2），token 成本更高。进一步加入短切片周期播报（`--prompt periodic`，见 [`docs/RESULTS_PERIODIC.md`](docs/RESULTS_PERIODIC.md)）后，主动提及率保持 100%，最长无更新降到约 3 秒，代价是 token 约 3–4 倍。
 
+全局多任务实验见 [`docs/RESULTS_MULTI.md`](docs/RESULTS_MULTI.md)：在 `multi_parallel`（两个并发下载）上，periodic 模式汇报全局进度（如 6.2% → 33.8% → 61.2% → 85.0% → 98.8%），主动提及率 100%，最长无更新约 2.8 秒（base/eventful 约 10 秒）；代价是 token 更高（约 17.8k vs base 6.7k）。
+
 ## 局限
 
-- v0.1 只覆盖下载；pip 安装、git clone、训练、多任务全局进度在计划中。
+- v0.1 只覆盖下载；pip 安装、git clone、训练在计划中。
 - 事件提及判定有规则与 LLM judge 两种口径，均需人工抽检校验。
 - 离线场景时间较短，真实长耗时任务的等待体验字段更有意义。
 - 与 2026 年进度汇报、静默失败、重试相关工作的关系已在文献表中保守说明：本项目是补一个"长耗时工具执行的用户可见状态汇报"切面，不声称开创新方向。

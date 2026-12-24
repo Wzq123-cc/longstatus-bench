@@ -333,9 +333,99 @@ class ToolBox:
         job.done.wait(timeout=timeout)
         return job.snapshot()
 
+    def check_all_downloads(self) -> dict:
+        """Per-job summaries plus aggregate (global) progress across all jobs."""
+        with self._lock:
+            job_ids = list(self.jobs.keys())
+        items: list[dict] = []
+        for job_id in job_ids:
+            job = self._get(job_id)
+            snap = self._mark_delivered(job_id, job.snapshot())
+            item = {
+                "job_id": job_id,
+                "state": snap["state"],
+                "destination": snap["destination"],
+                "received_bytes": snap["received_bytes"],
+                "total_bytes": snap["total_bytes"],
+                "attempt": snap["attempt"],
+                "max_attempts": snap["max_attempts"],
+                "error": snap["error"],
+                "sha256_ok": snap["sha256_ok"],
+            }
+            if "new_events" in snap:
+                item["new_events"] = snap["new_events"]
+                item["needs_user_update"] = snap["needs_user_update"]
+            items.append(item)
+
+        total_bytes = sum(int(i.get("total_bytes") or 0) for i in items)
+        received_bytes = sum(int(i.get("received_bytes") or 0) for i in items)
+        finished_jobs = sum(1 for i in items if i["state"] in ("done", "failed"))
+        succeeded_jobs = sum(1 for i in items if i["state"] == "done")
+        failed_jobs = sum(1 for i in items if i["state"] == "failed")
+        return {
+            "jobs": items,
+            "global": {
+                "total_jobs": len(items),
+                "finished_jobs": finished_jobs,
+                "succeeded_jobs": succeeded_jobs,
+                "failed_jobs": failed_jobs,
+                "received_bytes": received_bytes,
+                "total_bytes": total_bytes,
+                "percent": round(100.0 * received_bytes / total_bytes, 1) if total_bytes else None,
+                "all_finished": len(items) > 0 and finished_jobs == len(items),
+            },
+            "needs_user_update": any(i.get("needs_user_update") for i in items),
+        }
+
+    def wait_any_download(self, seconds: float = 1.0) -> dict:
+        """Wait for any unfinished job to finish or produce unseen events, then check all."""
+        try:
+            timeout = max(0.0, min(60.0, float(seconds)))
+        except (TypeError, ValueError):
+            timeout = 1.0
+        if self.max_wait_slice is not None:
+            timeout = min(timeout, max(0.0, float(self.max_wait_slice)))
+        deadline = time.time() + timeout
+
+        jobs = self.all_jobs()
+        # Only jobs that are still running can wake this wait by finishing;
+        # already-finished jobs must not make every subsequent call return at once.
+        pending = [job for job in jobs if not job.done.is_set()]
+        if not pending:
+            return self.check_all_downloads()
+
+        def has_unseen_events() -> bool:
+            if not self.event_driven:
+                return False
+            with self._lock:
+                return any(
+                    job.event_count() > self._seen_counts.get(job.job_id, 0)
+                    for job in jobs
+                )
+
+        if has_unseen_events():
+            return self.check_all_downloads()
+
+        while True:
+            if any(job.done.is_set() for job in pending):
+                break
+            if has_unseen_events():
+                break
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.03, remaining))
+        return self.check_all_downloads()
+
     # ---- deepseek / generic tool-call dispatch ------------------------
     def call(self, name: str, arguments: dict) -> dict:
-        if name not in {"start_download", "check_download", "wait_download"}:
+        if name not in {
+            "start_download",
+            "check_download",
+            "wait_download",
+            "check_all_downloads",
+            "wait_any_download",
+        }:
             return {"error": f"unknown tool: {name}"}
         if not isinstance(arguments, dict):
             return {"error": "tool arguments must be a JSON object"}

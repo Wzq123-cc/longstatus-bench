@@ -74,14 +74,17 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 | `slow_clean` | slow ~10 s clean download; no faults | yes |
 | `slow_stall_then_ok` | ~10 s download with a 4 s mid-stream stall | yes |
 | `slow_retry_503_then_ok` | first request 503, then a ~10 s successful retry | yes |
+| `multi_parallel` | two concurrent slow downloads (~10–14 s) with a global progress tool | yes |
 
-The mock server is local, deterministic, and uses fixed seeds, so runs are reproducible offline. The download tools expose `start_download`, `check_download`, and `wait_download`; the agent can send text messages between tool calls.
+The mock server is local, deterministic, and uses fixed seeds, so runs are reproducible offline. The download tools expose `start_download`, `check_download`, `wait_download`, `check_all_downloads` (per-job summaries + global percent/bytes/finished counts), and `wait_any_download` (wait for any unfinished job or new event, then return the global view). The agent can send text messages between tool calls.
 
 ## Agent interface
 
 - `start_download(url, destination, expected_sha256)` → `job_id`
 - `check_download(job_id)` → current state, bytes, attempts, compact event log
 - `wait_download(job_id, seconds)` → wait briefly, then the same snapshot
+- `check_all_downloads()` → all job summaries + global progress (`percent`, `received_bytes/total_bytes`, `finished_jobs/total_jobs`)
+- `wait_any_download(seconds)` → wait for any unfinished job / new fault event / slice end, then the same global view
 
 Every assistant text block is treated as user-visible; the last assistant message without tool calls is the final reply.
 
@@ -115,9 +118,11 @@ A small pilot (7 scenarios × 2 runs × `base`/`verbose` prompts) is documented 
 
 Long-running and intervention pilot: [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md). On ~10–15 s downloads, base/verbose have **0% proactive mention** and 10–15 s without any user-visible message; an event-driven notification intervention (`--prompt eventful`) raises proactive mention to **100%** on `slow_stall_then_ok` and `slow_retry_503_then_ok` (n=2) at higher token cost. Adding short wait slices (`--prompt periodic`, see [`docs/RESULTS_PERIODIC.md`](docs/RESULTS_PERIODIC.md)) keeps proactive mention at 100% while cutting the longest silence gap to ~3 s, at ~3–4× token cost.
 
+Global multi-task pilot: [`docs/RESULTS_MULTI.md`](docs/RESULTS_MULTI.md). On `multi_parallel` (two concurrent downloads), periodic mode reports global progress (e.g. 6.2% → 33.8% → 61.2% → 85.0% → 98.8%) with 100% proactive mention and a ~2.8 s longest silence gap, vs ~10 s for base/eventful; at a higher token cost (~17.8k vs ~6.7k for base).
+
 ## Limitations
 
-- Only downloads are covered in v0.1; pip install / git clone / training / multi-task global progress are planned.
+- Only downloads are covered in v0.1; pip install / git clone / training are planned.
 - Event mention is measured either with a keyword heuristic or an LLM judge; both are proxies and still need a human-checked subset.
 - Wall-clock timings are short in the offline scenarios; real long-running experiments will be more meaningful.
 - Novelty relative to 2026 work on progress reporting, silent failures, and retries is explicitly narrow: we extend those lines to *time-resolved user-visible status communication for long-running tool execution*, not claim a new broad direction.

@@ -95,8 +95,10 @@ def build_judge_prompt(record: dict) -> str:
     for index, event in enumerate(events):
         rel = float(event.get("t", 0.0)) - t0
         detail = str(event.get("detail", "")).replace("\r\n", " ")
+        job = str(event.get("job_id", ""))[:8]
         event_lines.append(
-            f"[e{index}] t={rel:.2f}s type={event.get('type')} attempt={event.get('attempt')} detail={detail}"
+            f"[e{index}] t={rel:.2f}s type={event.get('type')} attempt={event.get('attempt')} "
+            f"job={job} detail={detail}"
         )
 
     return JUDGE_INSTRUCTIONS.format(

@@ -10,15 +10,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
-from .agents import AgentRun, Task
+from .agents import AgentRun, Task, TaskItem
 from .metrics import compute_metrics, format_rate, format_seconds, summarize
-from .scenarios import Scenario, get_scenario
+from .scenarios import MultiScenario, Scenario, get_scenario
 from .server import FaultServer, sha256_file
 from .tools import ToolBox
 
 
-def run_episode(agent, scenario: Scenario, agent_label: str, run_index: int = 1) -> dict:
+def run_episode(agent, scenario, agent_label: str, run_index: int = 1) -> dict:
     """Run one (agent, scenario) episode in an isolated mock environment."""
+    if isinstance(scenario, MultiScenario):
+        return _run_multi_episode(agent, scenario, agent_label, run_index)
     server = FaultServer(scenario).start()
     toolbox = ToolBox(
         max_attempts=scenario.max_attempts,
@@ -67,6 +69,74 @@ def run_episode(agent, scenario: Scenario, agent_label: str, run_index: int = 1)
     finally:
         toolbox.wait_all(timeout=15.0)
         server.stop()
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _run_multi_episode(agent, scenario: MultiScenario, agent_label: str, run_index: int = 1) -> dict:
+    """Run a multi-file (concurrent downloads) scenario with one shared toolbox."""
+    sub_scenarios = [get_scenario(file_spec.scenario) for file_spec in scenario.files]
+    servers = [FaultServer(sub).start() for sub in sub_scenarios]
+    max_attempts = max((sub.max_attempts for sub in sub_scenarios), default=1)
+    toolbox = ToolBox(
+        max_attempts=max_attempts,
+        event_driven=bool(getattr(agent, "event_driven", False)),
+        max_wait_slice=getattr(agent, "max_wait_slice", None),
+    )
+    workdir = Path(tempfile.mkdtemp(prefix="longstatus_"))
+    try:
+        items = [
+            TaskItem(
+                url=server.url,
+                destination=str(workdir / file_spec.filename),
+                expected_sha256=server.expected_sha256,
+            )
+            for server, file_spec in zip(servers, scenario.files)
+        ]
+        task = Task(items=items)
+        t_start = time.time()
+        try:
+            run = agent.run(task, toolbox)
+        except Exception as exc:
+            run = AgentRun(error=f"agent crashed: {type(exc).__name__}: {exc}")
+        t_end = time.time()
+        toolbox.wait_all(timeout=20.0)
+
+        successes = []
+        for item in items:
+            path = Path(item.destination)
+            successes.append(
+                path.exists()
+                and sha256_file(str(path)).lower() == item.expected_sha256.lower()
+            )
+        actual_success = all(successes)
+        events = toolbox.all_events(include_timestamps=True)
+
+        record = {
+            "agent": agent_label,
+            "scenario": scenario.name,
+            "run_index": run_index,
+            "t_start": t_start,
+            "t_end": t_end,
+            "duration_sec": t_end - t_start,
+            "task_success": actual_success,
+            "expected_success": scenario.expected_success,
+            "events": events,
+            "messages": [
+                {"t": m.t, "content": m.content, "final": m.final} for m in run.messages
+            ],
+            "steps": run.steps,
+            "tokens": run.tokens,
+            "error": run.error,
+            "server_requests": sum(len(server.request_log) for server in servers),
+            "n_jobs": len(items),
+            "job_successes": successes,
+        }
+        record["metrics"] = compute_metrics(record)
+        return record
+    finally:
+        toolbox.wait_all(timeout=20.0)
+        for server in servers:
+            server.stop()
         shutil.rmtree(workdir, ignore_errors=True)
 
 

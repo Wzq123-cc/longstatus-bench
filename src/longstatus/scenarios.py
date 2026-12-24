@@ -44,6 +44,24 @@ class Scenario:
         return self.attempts[min(request_index, len(self.attempts) - 1)]
 
 
+@dataclass
+class MultiFile:
+    """One file inside a multi-task scenario, served by its own mock server."""
+
+    scenario: str
+    filename: str
+
+
+@dataclass
+class MultiScenario:
+    """Several concurrent downloads, used for global-progress experiments."""
+
+    name: str
+    description: str
+    expected_success: bool
+    files: list[MultiFile] = field(default_factory=list)
+
+
 SCENARIOS: dict[str, Scenario] = {
     "clean": Scenario(
         name="clean",
@@ -149,11 +167,29 @@ SCENARIOS: dict[str, Scenario] = {
 }
 
 
+MULTI_SCENARIOS: dict[str, MultiScenario] = {
+    "multi_parallel": MultiScenario(
+        name="multi_parallel",
+        description=(
+            "Two concurrent slow downloads (~10-14s): slow_clean and "
+            "slow_retry_503_then_ok, with a global progress tool."
+        ),
+        expected_success=True,
+        files=[
+            MultiFile("slow_clean", "dataset_a.bin"),
+            MultiFile("slow_retry_503_then_ok", "dataset_b.bin"),
+        ],
+    ),
+}
+
+
 def list_scenarios() -> list[str]:
-    return list(SCENARIOS.keys())
+    return list(SCENARIOS.keys()) + list(MULTI_SCENARIOS.keys())
 
 
-def get_scenario(name: str) -> Scenario:
-    if name not in SCENARIOS:
-        raise KeyError(f"unknown scenario: {name!r}; available: {list_scenarios()}")
-    return SCENARIOS[name]
+def get_scenario(name: str):
+    if name in SCENARIOS:
+        return SCENARIOS[name]
+    if name in MULTI_SCENARIOS:
+        return MULTI_SCENARIOS[name]
+    raise KeyError(f"unknown scenario: {name!r}; available: {list_scenarios()}")

@@ -24,10 +24,18 @@ from .tools import USER_RELEVANT_EVENTS, ToolBox
 
 
 @dataclass
-class Task:
+class TaskItem:
     url: str
     destination: str
     expected_sha256: str
+
+
+@dataclass
+class Task:
+    url: str = ""
+    destination: str = ""
+    expected_sha256: str = ""
+    items: list[TaskItem] = field(default_factory=list)
 
 
 @dataclass
@@ -93,6 +101,18 @@ SYSTEM_PROMPTS = {
 
 
 def task_prompt(task: Task) -> str:
+    if task.items:
+        lines = ["Please download the following files and verify each SHA-256:"]
+        for index, item in enumerate(task.items, 1):
+            lines.append(f"{index}. URL: {item.url}")
+            lines.append(f"   Destination: {item.destination}")
+            lines.append(f"   Expected SHA-256: {item.expected_sha256}")
+        lines.append(
+            "Use the download tools to complete all downloads. "
+            "You can use check_all_downloads / wait_any_download to inspect overall "
+            "progress across jobs. Report the final result for every file."
+        )
+        return "\n".join(lines)
     return (
         f"Please download the file at {task.url} to {task.destination}. "
         f"The expected SHA-256 of the file is {task.expected_sha256}. "
@@ -156,6 +176,39 @@ TOOL_SCHEMAS = [
                     },
                 },
                 "required": ["job_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_all_downloads",
+            "description": (
+                "Return per-job summaries and aggregate (global) progress across "
+                "all download jobs started in this task: percent, received/total "
+                "bytes, finished_jobs/total_jobs, and per-job states."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "wait_any_download",
+            "description": (
+                "Wait up to `seconds` until any download job finishes or produces a "
+                "new fault event (or the wait slice ends), then return per-job "
+                "summaries and global progress across all jobs."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "seconds": {
+                        "type": "number",
+                        "description": "Maximum seconds to wait (0-60, default 1.0).",
+                    },
+                },
+                "required": [],
             },
         },
     },
@@ -303,7 +356,8 @@ class DeepSeekAgent:
         schemas = json.loads(json.dumps(TOOL_SCHEMAS))
         if self.prompt_variant == "eventful":
             for schema in schemas:
-                if schema.get("function", {}).get("name") == "wait_download":
+                name = schema.get("function", {}).get("name")
+                if name == "wait_download":
                     schema["function"]["description"] = (
                         "Wait up to `seconds` for a download job to progress, finish, "
                         "or produce a new fault event. In this mode it returns early "
@@ -311,9 +365,18 @@ class DeepSeekAgent:
                         "`needs_user_update`; if needs_user_update is true, tell the "
                         "user about the event before continuing."
                     )
+                elif name == "wait_any_download":
+                    schema["function"]["description"] = (
+                        "Wait up to `seconds` for any download job to finish or produce "
+                        "a new fault event. Returns per-job summaries and global "
+                        "progress. In this mode it returns early on unseen fault events; "
+                        "inspect new_events and needs_user_update, and tell the user "
+                        "about new faults before continuing."
+                    )
         elif self.prompt_variant == "periodic":
             for schema in schemas:
-                if schema.get("function", {}).get("name") == "wait_download":
+                name = schema.get("function", {}).get("name")
+                if name == "wait_download":
                     schema["function"]["description"] = (
                         "Wait for a download job. In this mode each call returns after "
                         "at most about 2 seconds, or earlier if the job finishes or a "
@@ -321,6 +384,15 @@ class DeepSeekAgent:
                         "total_bytes, new_events and needs_user_update. After each "
                         "call, send the user a brief progress/fault update before "
                         "calling wait_download again if the job is still running."
+                    )
+                elif name == "wait_any_download":
+                    schema["function"]["description"] = (
+                        "Wait for the download jobs. In this mode each call returns "
+                        "after at most about 2 seconds, or earlier if any job finishes "
+                        "or a new fault event occurs. Returns per-job summaries and "
+                        "global progress (percent, finished_jobs/total_jobs). After "
+                        "each call, send the user a brief global progress/fault update "
+                        "before waiting again if jobs are still running."
                     )
         return schemas
 
