@@ -75,6 +75,7 @@ Cookie 持久化说明：
 - **真实 DSH 工具链路验证（v0.4.0）**：重载插件后工具 schema 已包含 `headers`/`cookies`/`proxy`/`resume`；实际调用 `longstatus_start_download` 传入自定义 header、Cookie、本地认证代理 URL 和 `expected_sha256`，成功下载 64 KB 并通过 SHA-256 校验。v0.5.0 新增 SOCKS5 / 持久 Cookie / 并发拒绝 / env 自动代理由上述 Node 传输测试和本地 HTTP/HTTPS/代理夹具覆盖。
 - **真实 DSH 通用告警验证（v0.6.0）**：在 DSH 中执行一次 16 秒的 `ops_bash` 工具调用，插件状态/告警流自动产生 `tool/stall`（长时间无结果）并在工具返回后产生 `tool/recovered`；浏览器 e2e 同时验证了 toast、红色圆点、告警行和失败/重试提示，无页面 JS 错误。
 - **真实 DSH 计时/步骤验证（v0.6.1）**：刷新 DSH 页面后，折叠浮窗实际显示 `任务监视 · 3步 · 14s`（不需要点开）；浏览器 e2e 验证无 todo 时卡片/面板显示“本轮已完成步骤”和“本轮用时”，不再显示 `子任务 0/0`，页面无 JS 错误。
+- **自动 x/y 验证（v0.7.0）**：真实 DSH `/dsh-longstatus/state` 在无 todo 的会话中返回 `fallbackPlan`（一次实测 `source: auto, completed: 2, total: 3, percent: 0.667`，items 同时包含已完成和进行中工具）；浏览器 e2e 显示折叠浮窗 `任务监视 · 1/2 · 10s`、卡片 `1 / 2` 标签「自动步骤（未写 todo）」、meta「自动步骤 1/2（估算）」、面板自动步骤列表和估算说明，无页面 JS 错误。
 - 浏览器 e2e（mock DSH 页面 + 真实本地服务）验证了浮窗卡片、全屏面板、todo 进度、无计划时的当前动作和完成状态，无页面 JS 错误；截图见 `preview.png`、`preview-modal.png`。
 
 ## 已知限制 / 后续
