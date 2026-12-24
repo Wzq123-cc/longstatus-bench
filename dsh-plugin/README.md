@@ -33,7 +33,8 @@ LongStatus 下载任务监视插件（DSH host plugin）。**自包含**：插�
 - 版本 `0.2.0`：插件已在本机 `desktop` profile 以本地 link 方式安装并启用（`~/.dsh/profiles/desktop/package.json` 依赖 + `dsh.profile.bundles` + `cordis.yml` 条目）。
 - Node 测试：`cd dsh-plugin && node --test test/*.test.mjs` 覆盖下载管理（重试/停滞/校验/失败/取消/增量事件）和插件注册（工具、路由、系统提示词、注入）。
 - 浏览器 e2e：用 mock DSH 页面 + 真实本地 HTTP 服务验证过浮窗卡片、全屏面板、进度/事件/完成状态（见 `preview.png`、`preview-modal.png`）。
-- **更新到 v0.2.0 后需要重启 DSH 一次**以加载新 host 代码；旧版代理 `live_demo.py` 的逻辑已移除。重启后在 DSH 内验证 `longstatus_*` 工具和界面（待完成一次真实 DSH 验证）。
+- **已在真实 DSH 进程内验证 v0.2.0**：通过插件页关闭/重新启用触发 HMR 重载新 host 代码并刷新页面加载新 widget；6 个 `longstatus_*` 工具随后出现在 agent 工具列表中并被实际调用：启动 3 个 1MB 真实下载（其一首次 503 自动重试、其一停滞 0.5s 后恢复），工具返回 2/3→3/3 进度与新事件；三个文件 SHA-256 全部校验通过（`a.bin` 通过期望校验）；浮窗显示 `任务监视 · 3/3` 与「全部下载任务完成」，全屏面板列出 3 个任务、保存路径和事件时间线（http_error → retry → stall → resumed → success）。
+- 更新流程：修改 host 代码后重启 DSH，或在插件页关闭再启用插件让 HMR 重新加载 host；随后刷新 DSH 页面加载新的 widget 注入脚本。旧版代理 `live_demo.py` 的逻辑已移除。
 
 ## 已知限制 / 后续
 
