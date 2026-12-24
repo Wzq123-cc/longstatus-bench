@@ -513,6 +513,9 @@ export class SessionMonitor {
         if (call.durationMs >= 2000) {
           this._pushEvent(state, 'tool/done', 'ok', `${call.action} 完成（${(call.durationMs / 1000).toFixed(1)}s）`, at)
         }
+        if (call.durationMs >= 10000 && !call.stalled) {
+          this._pushAlert(state, 'milestone', 'ok', `已完成：${call.action}（用时 ${(call.durationMs / 1000).toFixed(1)}s）`, at)
+        }
       }
       return
     }

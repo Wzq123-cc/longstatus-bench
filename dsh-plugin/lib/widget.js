@@ -106,6 +106,17 @@
     return m + "m " + Math.round(s % 60) + "s";
   }
 
+  function fmtTimer(ms) {
+    if (ms === null || ms === undefined) return "—";
+    var total = Math.max(0, Math.floor(Number(ms) / 1000));
+    if (total < 60) return total + "s";
+    var minutes = Math.floor(total / 60);
+    var seconds = total % 60;
+    if (minutes < 60) return minutes + ":" + String(seconds).padStart(2, "0");
+    var hours = Math.floor(minutes / 60);
+    return hours + ":" + String(minutes % 60).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+  }
+
   function fmtEta(seconds) {
     if (seconds === null || seconds === undefined) return "—";
     return fmtDuration(Number(seconds) * 1000);
@@ -337,6 +348,9 @@
       var alerts = data.alerts || [];
       var activeCount = Number(data.activeSessionCount || 0);
       var todo = current && current.todo ? current.todo : null;
+      var tools = current && current.turnTools ? current.turnTools : {};
+      var stepsDone = Number((tools.done || 0) + (tools.failed || 0));
+      var stepsRunning = Number(tools.running || 0);
 
       if (!alertsInitialized) {
         alerts.forEach(function (alert) { seenAlertKeys[alertKey(alert)] = true; });
@@ -360,9 +374,12 @@
           ? "#d97706"
           : (activeCount > 0 ? "#16a34a" : (current ? "#6b7280" : "#9ca3af"));
       if (current && todo && todo.total > 0) {
-        pillText.textContent = "任务监视 · " + todo.completed + "/" + todo.total;
+        pillText.textContent = "任务监视 · " + todo.completed + "/" + todo.total +
+          (current.status === "running" && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined
+            ? " · " + fmtTimer(current.turnElapsedMs)
+            : "");
       } else if (current && current.status === "running") {
-        pillText.textContent = "任务监视 · 进行中";
+        pillText.textContent = "任务监视 · " + stepsDone + "步 · " + fmtTimer(current.turnElapsedMs);
       } else {
         pillText.textContent = "任务监视";
       }
@@ -378,8 +395,8 @@
         countBig.textContent = todo.completed + " / " + todo.total;
         countLabel.textContent = "已完成子任务";
       } else if (current) {
-        countBig.textContent = current.status === "running" ? "进行中" : "空闲";
-        countLabel.textContent = "当前状态";
+        countBig.textContent = String(stepsDone);
+        countLabel.textContent = "本轮已完成步骤";
       } else {
         countBig.textContent = "—";
         countLabel.textContent = "当前状态";
@@ -440,12 +457,11 @@
         metaLine.textContent = "等待 DSH 会话活动… 自动监听所有项目，无需调用任何工具。";
       } else {
         var parts = [];
-        var tools = current.turnTools || {};
-        parts.push("本轮完成 " + Number((tools.done || 0) + (tools.failed || 0)) + " 步" +
-          (Number(tools.running || 0) > 0 ? "（进行中 " + Number(tools.running) + "）" : ""));
         if (current.status === "running" && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined) {
           parts.push("本轮用时 " + fmtDuration(current.turnElapsedMs));
         }
+        parts.push("已完成 " + stepsDone + " 步" +
+          (stepsRunning > 0 ? "（进行中 " + stepsRunning + "）" : ""));
         if (todo && todo.total > 0) parts.push("预计剩余 " + fmtEta(todo.etaSeconds));
         if (activeCount > 1) parts.push("活动会话 " + activeCount);
         metaLine.textContent = parts.join(" · ") + " · 点「全部任务」看详情";
@@ -496,16 +512,20 @@
 
       var meta = mk("div", "dsh-ls-meta");
       var tools = session.turnTools || {};
+      var stepsDone = Number((tools.done || 0) + (tools.failed || 0));
+      var stepsRunning = Number(tools.running || 0);
       var parts = [];
+      if (session.turnElapsedMs !== null && session.turnElapsedMs !== undefined) {
+        parts.push((session.status === "running" ? "本轮用时 " : "上轮用时 ") + fmtDuration(session.turnElapsedMs));
+      }
+      parts.push("已完成 " + stepsDone + " 步" +
+        (stepsRunning > 0 ? "（进行中 " + stepsRunning + "）" : ""));
       if (todo.total > 0) {
         parts.push("子任务 " + todo.completed + "/" + todo.total);
         parts.push("预计剩余 " + fmtEta(todo.etaSeconds));
       } else {
         parts.push("暂无 todo 计划");
       }
-      parts.push("本轮完成 " + Number((tools.done || 0) + (tools.failed || 0)) + " 步" +
-        (Number(tools.running || 0) > 0 ? "（进行中 " + Number(tools.running) + "）" : ""));
-      if (session.turnElapsedMs !== null && session.turnElapsedMs !== undefined) parts.push("用时 " + fmtDuration(session.turnElapsedMs));
       if (session.lastEventAt) parts.push("最近活动 " + timeOf(session.lastEventAt));
       meta.textContent = parts.join(" · ");
       wrap.appendChild(meta);
@@ -522,7 +542,7 @@
       if (todo.total > 0) {
         wrap.appendChild(todoRows(todo.items || []));
       } else {
-        wrap.appendChild(mk("div", "dsh-ls-meta", "agent 尚未使用 todo 计划；当前动作仍会被自动监视。"));
+        wrap.appendChild(mk("div", "dsh-ls-meta", "暂无 todo 计划：显示本轮已完成步骤、当前动作和计时；agent 写 todo 计划后可显示 x/y、子任务列表和 ETA。"));
       }
       return wrap;
     }
@@ -575,12 +595,21 @@
       mBody.textContent = "";
 
       var totals = data.totals || {};
-      mBody.appendChild(mk("div", "dsh-ls-meta",
-        "会话 " + Number(totals.sessions || sessions.length) +
-        " · 进行中 " + Number(data.activeSessionCount || 0) +
-        " · 子任务 " + Number(totals.completed || 0) + "/" + Number(totals.todos || 0) +
-        " · 更新于 " + timeOf(data.updatedAt)
-      ));
+      var summaryParts = [
+        "会话 " + Number(totals.sessions || sessions.length),
+        "进行中 " + Number(data.activeSessionCount || 0),
+      ];
+      if (Number(totals.todos || 0) > 0) {
+        summaryParts.push("子任务 " + Number(totals.completed || 0) + "/" + Number(totals.todos || 0));
+      } else if (current) {
+        var currentTools = current.turnTools || {};
+        summaryParts.push("本轮已完成步骤 " + Number((currentTools.done || 0) + (currentTools.failed || 0)));
+      }
+      if (current && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined) {
+        summaryParts.push((current.status === "running" ? "本轮用时 " : "上轮用时 ") + fmtDuration(current.turnElapsedMs));
+      }
+      summaryParts.push("更新于 " + timeOf(data.updatedAt));
+      mBody.appendChild(mk("div", "dsh-ls-meta", summaryParts.join(" · ")));
 
       mBody.appendChild(mk("div", "dsh-ls-section-title", "项目 / 会话（" + sessions.length + "）"));
       if (!sessions.length) {
