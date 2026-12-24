@@ -98,6 +98,7 @@ class LiveTask(threading.Thread):
         self.stop_event = threading.Event()
         self.t0 = time.time()
         self.done = False
+        self.done_at: float | None = None
         self.current_stage: str | None = None
 
         self.scenarios = {jd["id"]: get_scenario(jd["scenario"]) for jd in JOB_DEFS}
@@ -686,6 +687,7 @@ class LiveTask(threading.Thread):
         elapsed = self._now()
         with self.lock:
             self.done = True
+            self.done_at = elapsed
             self.current_stage = None
             self.chats.append({
                 "t": round(elapsed, 2),
@@ -717,7 +719,8 @@ class LiveTask(threading.Thread):
             chats = [dict(chat) for chat in self.chats]
             done = self.done
             current_stage = self.current_stage
-            t = self._now()
+            done_at = self.done_at
+            t = done_at if done_at is not None else self._now()
 
         finished = sum(1 for row in stages if row["status"]["code"] == "done")
         running = next((row for row in stages if row["status"]["code"] == "running"), None)

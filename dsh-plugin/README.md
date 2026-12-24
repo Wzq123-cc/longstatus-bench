@@ -35,8 +35,8 @@
 
 - **已安装并启用**到本机 `desktop` profile：`~/.dsh/profiles/desktop/package.json` 中已加入 `link:C:/DSH/longstatus-bench/dsh-plugin`，`dsh.profile.bundles` 已选中，`cordis.yml` 已生成条目；宿主机路由 `/dsh-longstatus/widget.js`、`/dsh-longstatus/state` 均已验证返回 200。
 - 当前 DSH 进程中已通过 DevTools Console 手动加载 `/dsh-longstatus/widget.js` 验证：浮窗出现、可展开，从 `/dsh-longstatus/state` 拉到真实实时任务状态并显示 6/6 完成（截图见 `preview.png` 是独立页面版本）。
-- **自动加载仍需一次 DSH 重启**：桌面壳在启动时收集 `webserver/index-inject`，手动刷新页面不会重新收集。重启后无需任何手动操作。
-- 实时服务未启动时，浮窗会提示未连接，不影响 DSH 本身。
+- **重启 DSH 后自动加载已验证**：重启后右下角自动出现「任务监视」浮窗；重新启动 `live_demo.py` 后点开浮窗，看到实时任务 `1/6 → 6/6`、当前子任务/预计剩余，最终显示 `6/6 全部子任务完成` 与 `用时 27.7s · 异常 3`。
+- **注意**：`live_demo.py` 是独立进程，DSH 重启后需要重新运行 `py scripts/live_demo.py --port 8765`；实时服务未启动时，浮窗显示「未连接实时后端」，不影响 DSH 本身。
 
 ## 文件
 

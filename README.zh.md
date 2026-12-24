@@ -66,7 +66,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 **实时模式：** `py scripts/live_demo.py --port 8765` 后在 <http://127.0.0.1:8765/> 打开同一页面，数据来自本地真实任务：三个并发下载由 FaultServer + `ToolBox` 实际执行，预处理读取下载字节并构造样本，训练是纯 Python 逻辑回归（5 epochs/120 步），评估真实计算准确率，报告写入 `results/live_report.md`。该模式下通知仍是演示规则（非 LLM），预计剩余按计划时长估算。详情见 [`demo/README.md`](demo/README.md)。
 
-**DSH 插件：** [`dsh-plugin/`](dsh-plugin/) 是 host 插件，把监视浮窗注入 DSH Web UI 并代理实时后端状态。已在本机 `desktop` profile **安装并启用**，并在真实 DSH 渲染页面中手动加载验证浮窗成功；桌面壳只在启动时收集注入脚本，因此插件自动加载需要重启 DSH 一次。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
+**DSH 插件：** [`dsh-plugin/`](dsh-plugin/) 是 host 插件，把监视浮窗注入 DSH Web UI 并代理实时后端状态。已在本机 `desktop` profile **安装并启用**，并在重启后的真实 DSH 中验证：右下角自动出现「任务监视」，点开显示实时进度（`1/6 → 6/6`、当前子任务/预计剩余），完成后显示 `6/6` 与用时。`live_demo.py` 是独立进程，DSH 重启后需重新运行。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
 
 ## 场景（v0.1）
 
