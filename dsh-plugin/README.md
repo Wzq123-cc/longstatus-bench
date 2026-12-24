@@ -53,17 +53,18 @@ Cookie 持久化说明：
 
 ## 使用
 
-1. DSH 插件页「插件」→「添加插件」→ 输入本地目录：
+1. 获取仓库：`git clone https://github.com/Wzq123-cc/longstatus-bench.git`（或从 GitHub 下载 ZIP 并解压）。
+2. DSH 插件页「插件」→「添加插件」→ 输入本地目录（把路径换成你机器上的实际下载位置）：
 
    ```text
-   C:\DSH\longstatus-bench\dsh-plugin
+   <你的下载位置>\longstatus-bench\dsh-plugin
    ```
 
-   「安装」→「立即启用」。desktop profile 由 Electron 管理，不能用 `dsh plugin --profile desktop add ...`。
+   例如 Windows 下可能是 `C:\tools\longstatus-bench\dsh-plugin`；本机开发时是 `C:\DSH\longstatus-bench\dsh-plugin`。然后「安装」→「立即启用」。desktop profile 由 Electron 管理，不能用 `dsh plugin --profile desktop add ...`。
 
-2. **更新 host 代码后**：重启 DSH，或在插件页关闭再启用插件（HMR 重新加载 host 代码），然后刷新 DSH 页面加载新的 widget 脚本。启用后**无需任何按项目配置**。
+3. **更新 host 代码后**：重启 DSH，或在插件页关闭再启用插件（HMR 重新加载 host 代码），然后刷新 DSH 页面加载新的 widget 脚本。启用后**无需任何按项目配置**。
 
-3. 正常使用 DSH：让 agent 做任务即可。若任务是多步骤的，agent 按常规使用 `todo_write` 记录计划，监视器会自动显示 `x/y`、当前子任务和预计剩余。
+4. 正常使用 DSH：让 agent 做任务即可。若任务是多步骤的，agent 按常规使用 `todo_write` 记录计划，监视器会自动显示 `x/y`、当前子任务和预计剩余。
 
 无需启动 `live_demo.py` 或任何外部后端，也不需要专门提示 agent 调用 `longstatus_*`。
 
