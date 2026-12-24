@@ -124,6 +124,59 @@ test('session monitor tracks turn, tools, todos, errors and ETA automatically', 
   assert.match(errorEvent.text, /file not found/)
 })
 
+test('session monitor detects generic tool failures, retries, stalls and recovery', () => {
+  let now = 1000
+  const monitor = new SessionMonitor({ now: () => now, toolStallThresholdMs: 1000 })
+  const session = makeSession('s-errors', 'C:/work/generic')
+  try {
+    monitor.onSessionEvent(session, event('session/title', 1000, { title: '通用工具任务' }))
+    monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
+    monitor.onSessionEvent(session, event('tool/call', 1000, {
+      turn: 1, step: 1, callId: 'g1', name: 'read', arguments: '{"file_path":"C:/work/generic/missing.txt"}',
+    }))
+    now = 2500
+    monitor.tick()
+    let state = monitor.publicState()
+    assert.equal(state.currentSession.currentTool.name, 'read')
+    assert.ok(state.events.some((ev) => ev.type === 'tool/stall'))
+    assert.ok(state.alerts.some((alert) => alert.type === 'stall' && alert.tone === 'warn'))
+
+    monitor.onSessionEvent(session, event('tool/result', 2600, {
+      turn: 1, step: 1,
+      message: { toolCallId: 'g1', isError: true, content: [{ type: 'text', text: 'file not found' }] },
+      error: { name: 'ReadError' },
+    }))
+    monitor.onSessionEvent(session, event('tool/call', 2700, {
+      turn: 1, step: 2, callId: 'g2', name: 'read', arguments: '{"file_path":"C:/work/generic/missing.txt"}',
+    }))
+    state = monitor.publicState()
+    assert.ok(state.alerts.some((alert) => alert.type === 'failure' && alert.tone === 'error'))
+    assert.ok(state.alerts.some((alert) => alert.type === 'retry' && /第 2 次/.test(alert.text)))
+    assert.ok(state.alerts.every((alert) => alert.sessionTitle === '通用工具任务'))
+
+    now = 4000
+    state = monitor.publicState()
+    assert.ok(state.events.some((ev) => ev.type === 'tool/stall'))
+    monitor.onSessionEvent(session, event('tool/result', 4100, {
+      turn: 1, step: 2,
+      message: { toolCallId: 'g2', content: [{ type: 'text', text: 'ok' }] },
+    }))
+    state = monitor.publicState()
+    assert.ok(state.alerts.some((alert) => alert.type === 'recovered' && alert.tone === 'ok'))
+    assert.equal(state.currentSession.lastAlert.type, 'recovered')
+    const types = state.alerts.map((alert) => alert.type)
+    for (const type of ['stall', 'failure', 'retry', 'recovered']) {
+      assert.ok(types.includes(type), `missing alert type ${type}`)
+    }
+    const eventTypes = state.events.map((ev) => ev.type)
+    for (const type of ['tool/stall', 'tool/error', 'tool/retry', 'tool/recovered']) {
+      assert.ok(eventTypes.includes(type), `missing event type ${type}`)
+    }
+  } finally {
+    // no timer was started (attach not called)
+  }
+})
+
 test('session monitor seeds live sessions from projections and tracks multiple projects', () => {
   const sessionA = makeSession('a', 'C:/work/alpha')
   const sessionB = makeSession('b', 'C:/work/beta')

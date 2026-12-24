@@ -4,7 +4,7 @@
 
 LongStatusBench is a small, reproducible benchmark for a concrete failure mode of LLM agents: while a long-running tool call (download, install, build, training) is running, the user often hears nothing — and failures, stalls, retries, and partial results are never surfaced.
 
-This repository currently provides the controlled testbed and an offline-validated evaluation loop. DeepSeek baseline experiments are the next step. Literature review and project plan: [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md), [`docs/LITERATURE.md`](docs/LITERATURE.md). 中文说明：[`README.zh.md`](README.zh.md).
+This repository provides the controlled testbed, the offline-validated evaluation loop, official n=3 effect-test results, a self-contained DSH plugin (auto session monitor + optional download tools), and a plugin-intervention pilot (`plugin_notify` / `ui_only` / `hybrid`). Literature review and project plan: [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md), [`docs/LITERATURE.md`](docs/LITERATURE.md). 中文说明：[`README.zh.md`](README.zh.md).
 
 > This is an early-stage research benchmark (v0.1), not a finished paper. Relations to prior work are documented conservatively in `docs/LITERATURE.md`.
 
@@ -48,7 +48,14 @@ py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek
 
 # Re-score event-mention metrics with the LLM judge (also needs DEEPSEEK_API_KEY)
 py scripts/run_benchmark.py judge --input results/runs_deepseek_all.jsonl --out results/runs_deepseek_all_judged.jsonl --report results/report_deepseek_all_judged.md
+
+# Plugin-intervention arms (deterministic plugin messages + agent prompt variants):
+py scripts/run_benchmark.py run --agents deepseek --prompt plugin_notify --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 1
+py scripts/run_benchmark.py run --agents deepseek --prompt ui_only --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 1
+py scripts/run_benchmark.py run --agents deepseek --prompt hybrid --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 1
 ```
+
+`plugin_notify` = deterministic fault notifications only; `ui_only` = deterministic 2-second UI progress plus fault notifications; `hybrid` = deterministic UI progress plus eventful LLM fault reporting. See [`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md).
 
 Outputs go to `results/runs.jsonl` and `results/report.md`. Rebuild the report from existing JSONL with:
 
@@ -70,7 +77,7 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 
 **Live mode:** `py scripts/live_demo.py --port 8765` serves the same page at <http://127.0.0.1:8765/> driven by a real local task: three real concurrent downloads from the FaultServers (via `ToolBox`), real preprocessing over the downloaded bytes, a pure-Python logistic-regression training loop, real evaluation, and a report file. Notifications stay rule-based (non-LLM) in this mode, and ETA is plan-based. See [`demo/README.md`](demo/README.md).
 
-**DSH plugin (v0.5.0, automatic per-session monitoring):** [`dsh-plugin/`](dsh-plugin/) is a real host plugin that **works automatically in every project/conversation once installed and enabled** — no special tool calls and no prompt needed. It listens to every live DSH session's `session/event` stream (turn/step/tool calls/todo plans/errors), and injects a floating widget + full panel showing the current project's todo progress (`x/y`, current subtask, rough ETA) or, when no todo plan exists, the current tool action and elapsed time; the panel lists all sessions/projects and an event timeline. Optional `longstatus_*` download tools (real HTTP(S) downloads with retries, stall detection, SHA-256 verification, custom headers, persistent cookies, HTTP(S)/SOCKS5 proxies with env auto-selection, destination locking and HTTP Range resume) remain available for file tasks. **Verified inside the real DSH process**: without calling any `longstatus_*` tool, the plugin automatically captured the current session title/cwd, live `ops_bash` tool calls, and a `todo_write` plan, with the widget showing `2/4` and the current subtask. Node tests (17) and browser e2e cover the session monitor, widget, panel, download tools, proxies, SOCKS5, persistent cookies, destination locking and resume (`cd dsh-plugin && node --test test/*.test.mjs`). Update flow: restart DSH or toggle the plugin off/on (HMR) to reload host code, then refresh the DSH page for the new widget script. See [`dsh-plugin/README.md`](dsh-plugin/README.md).
+**DSH plugin (v0.6.0, automatic per-session monitoring + generic tool alerts):** [`dsh-plugin/`](dsh-plugin/) is a real host plugin that **works automatically in every project/conversation once installed and enabled** — no special tool calls and no prompt needed. It listens to every live DSH session's `session/event` stream (turn/step/tool calls/todo plans/errors), and injects a floating widget + full panel showing the current project's todo progress (`x/y`, current subtask, rough ETA) or, when no todo plan exists, the current tool action and elapsed time; the panel lists all sessions/projects and an event timeline. For **non-download long tasks**, it now proactively flags tool failures, long-running calls with no result (heuristic stall, default 15 s) and retries (same tool + same arguments after a failure) with a toast, colored widget dot and alert card, and logs recovery in the timeline. The system prompt asks agents to write a `todo_write` plan before multi-step work and to report generic long-task failures/stalls/retries. Optional `longstatus_*` download tools (real HTTP(S) downloads with retries, stall detection, SHA-256 verification, custom headers, persistent cookies, HTTP(S)/SOCKS5 proxies with env auto-selection, destination locking and HTTP Range resume) remain available for file tasks. **Verified inside the real DSH process**: without calling any `longstatus_*` tool, the plugin automatically captured the current session title/cwd, live `ops_bash` tool calls, and a `todo_write` plan, with the widget showing `2/4` and the current subtask. Node tests (18) and browser e2e cover the session monitor, generic alerts, widget, panel, download tools, proxies, SOCKS5, persistent cookies, destination locking and resume (`cd dsh-plugin && node --test test/*.test.mjs`). Update flow: restart DSH or toggle the plugin off/on (HMR) to reload host code, then refresh the DSH page for the new widget script. See [`dsh-plugin/README.md`](dsh-plugin/README.md).
 
 ## Scenarios (v0.1)
 
@@ -136,11 +143,14 @@ Spot-check pilot: [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md)
 
 Confirmatory effect test after the demo design was frozen (n=3, 27 episodes; [`docs/RESULTS_FORMAL_TEST.md`](docs/RESULTS_FORMAL_TEST.md)): base proactive mention **16.7%** (0% on the two single-task slow scenarios), eventful **100%** (silence gap ~9s), periodic **100%** with silence gap **3.37s** at ~3.4× base token cost. All variants: 100% task success, 0% misleading success.
 
+Plugin-intervention pilot (n=1, 9 episodes; [`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md)): `plugin_notify` / `ui_only` / `hybrid` all reach 100% event mention and 100% proactive mention with 100% task success. `plugin_notify` (deterministic fault notifications, base agent) keeps ~4.6k LLM tokens and a 9.31s silence gap; `ui_only` (deterministic 2s UI + fault notifications) keeps ~4.6k LLM tokens and cuts silence gap to 2.00s; `hybrid` (2s UI + eventful LLM) uses ~7.3k tokens and reaches a 2.00s silence gap. **These are preliminary simulation results**: plugin messages are generated deterministically from ground-truth timestamps (0.05s delay / 2s interval), not browser-measured latency; n=1 needs a formal repeat.
+
 ## Limitations
 
-- Only downloads are covered in v0.1; pip install / git clone / training are planned.
+- Only downloads are covered in the research benchmark v0.1; pip install / git clone / training are planned. The DSH plugin's generic tool alerts are heuristic and are not yet part of the controlled benchmark scenarios.
 - Event mention is measured either with a keyword heuristic or an LLM judge; both are proxies and still need a human-checked subset.
 - Wall-clock timings are short in the offline scenarios; real long-running experiments will be more meaningful.
+- The plugin-intervention pilot is n=1 and drives deterministic plugin messages from ground-truth timestamps; real UI latency and user-perceived quality still need a live plugin evaluation.
 - Novelty relative to 2026 work on progress reporting, silent failures, and retries is explicitly narrow: we extend those lines to *time-resolved user-visible status communication for long-running tool execution*, not claim a new broad direction.
 
 ## License

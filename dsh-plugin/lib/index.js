@@ -12,7 +12,9 @@ const STATE_PATH = '/dsh-longstatus/state'
 
 const SYSTEM_PROMPT = `LongStatus 任务监视：
 - 插件会自动监听所有 DSH 会话的 turn/step/tool/todo 事件，右下角「任务监视」无需任何额外工具调用就会显示当前项目/会话的进度（有 todo 计划时显示已完成子任务数，没有计划时显示当前工具动作）。
+- 对需要多个步骤或多次工具调用的任务，开始前先用 todo_write 写下子任务计划，并在执行过程中及时更新每个子任务的状态（进行中/已完成/等待中）。这样监视器才能显示“已完成 x/y”、当前子任务和预计剩余，而不是只显示当前动作。
 - 不要专门为了刷新监视器而调用 longstatus_* 工具；正常完成用户任务即可。
+- 非下载的长任务（bash、构建、安装、训练等）如果失败、长时间没有结果/卡住，或需要重试，也要主动向用户说明现状；插件会自动显示提示，但 agent 仍应在合适时机主动汇报。
 - 只要任务涉及下载文件（数据集、模型、压缩包、日志等），优先调用 longstatus_start_download 启动后台下载（可并行启动多个），不要用 shell 的 curl/wget 长时间阻塞。
 - 下载时用 longstatus_check_all / longstatus_check_download 查看进度；用 longstatus_wait_download / longstatus_wait_any 等待新事件或完成，避免紧凑轮询。
 - 如果下载工具返回的 newEvents 包含 http_error、retry、stall、disconnect、checksum_mismatch、final_failure，或 needsUserUpdate 为 true，必须主动向用户说明（发生了什么、当前进度、预计剩余），不要等用户询问。
@@ -31,7 +33,10 @@ function sendJson(res, code, obj) {
 
 function apply(ctx) {
   const manager = new DownloadManager()
-  const monitor = new SessionMonitor()
+  const configuredStallMs = Number(process.env.DSH_LONGSTATUS_TOOL_STALL_MS)
+  const monitor = new SessionMonitor({
+    toolStallThresholdMs: Number.isFinite(configuredStallMs) && configuredStallMs > 0 ? configuredStallMs : 15000,
+  })
   const disposers = []
 
   try {

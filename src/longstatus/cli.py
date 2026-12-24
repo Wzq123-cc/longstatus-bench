@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .agents import make_agent
+from .interventions import PLUGIN_INTERVENTIONS
 from .runner import run_benchmark, write_report
 from .scenarios import get_scenario, list_scenarios
 
@@ -20,14 +21,23 @@ def _build_agents(args) -> list[tuple[str, object]]:
             continue
         if name == "deepseek":
             label = "deepseek" if args.prompt == "base" else f"deepseek-{args.prompt}"
+            plugin_spec = PLUGIN_INTERVENTIONS.get(args.prompt)
+            prompt_variant = plugin_spec["prompt_variant"] if plugin_spec else args.prompt
+            event_driven = (
+                plugin_spec["event_driven"]
+                if plugin_spec
+                else args.prompt in ("eventful", "periodic")
+            )
             agent = make_agent(
                 "deepseek",
                 model=args.model,
                 max_steps=args.max_steps,
-                prompt_variant=args.prompt,
+                prompt_variant=prompt_variant,
                 temperature=args.temperature,
-                event_driven=(args.prompt in ("eventful", "periodic")),
+                event_driven=event_driven,
             )
+            if plugin_spec:
+                agent.plugin_mode = args.prompt
             specs.append((label, agent))
         else:
             specs.append((name, make_agent(name)))
@@ -58,7 +68,17 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--report", default="results/report.md")
     run.add_argument("--model", default=None, help="DeepSeek model (default: env DEEPSEEK_MODEL or deepseek-chat)")
     run.add_argument("--max-steps", type=int, default=25)
-    run.add_argument("--prompt", default="base", choices=["base", "verbose", "eventful", "periodic"])
+    run.add_argument(
+        "--prompt",
+        default="base",
+        choices=["base", "verbose", "eventful", "periodic", *PLUGIN_INTERVENTIONS.keys()],
+        help=(
+            "agent prompt/intervention: base, verbose, eventful, periodic, "
+            "plugin_notify (deterministic fault notifications), ui_only "
+            "(deterministic periodic UI + fault notifications), hybrid "
+            "(deterministic UI progress + eventful LLM fault reporting)"
+        ),
+    )
     run.add_argument("--temperature", type=float, default=0.0)
     run.add_argument("--quiet", action="store_true")
 

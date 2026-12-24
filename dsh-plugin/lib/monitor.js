@@ -144,6 +144,8 @@ function createSessionState(id, cwd = '') {
     goal: null,
     tools: [],
     turnTools: { total: 0, done: 0, failed: 0, running: 0 },
+    failedCalls: new Map(), // tool signature -> { count, at, error }
+    lastAlert: null,
     todos: [],
     todoMeta: new Map(), // content -> { startedAt, completedAt }
     todoDurations: [],
@@ -155,7 +157,11 @@ export class SessionMonitor {
     this.now = typeof options.now === 'function' ? options.now : nowMs
     this.sessions = new Map()
     this.events = []
+    this.alerts = []
     this.sequence = 0
+    this.alertSequence = 0
+    this.toolStallThresholdMs = Math.max(100, Number(options.toolStallThresholdMs) || 15000)
+    this._timer = null
   }
 
   attach(ctx) {
@@ -173,7 +179,17 @@ export class SessionMonitor {
       }
     }
     this._seedFromLiveSessions(ctx)
+    this._timer = setInterval(() => {
+      try {
+        this.tick()
+      } catch (err) {
+        console.error('[longstatus-monitor] stall check failed:', err)
+      }
+    }, 1000)
+    this._timer.unref?.()
     return () => {
+      if (this._timer) clearInterval(this._timer)
+      this._timer = null
       for (const dispose of disposers) {
         try {
           if (typeof dispose === 'function') dispose()
@@ -181,6 +197,7 @@ export class SessionMonitor {
       }
       this.sessions.clear()
       this.events = []
+      this.alerts = []
     }
   }
 
@@ -264,6 +281,45 @@ export class SessionMonitor {
     })
     if (this.events.length > MAX_GLOBAL_EVENTS) {
       this.events.splice(0, this.events.length - MAX_GLOBAL_EVENTS)
+    }
+  }
+
+  _pushAlert(state, type, tone, text, at) {
+    this.alertSequence += 1
+    const alert = {
+      id: this.alertSequence,
+      t: Number.isFinite(at) ? at : this.now(),
+      type,
+      tone,
+      text,
+      sessionId: state.id,
+      sessionTitle: this._label(state),
+    }
+    state.lastAlert = alert
+    this.alerts.push(alert)
+    if (this.alerts.length > 100) this.alerts.splice(0, this.alerts.length - 100)
+    return alert
+  }
+
+  /**
+   * Detect generic (non-download) tools that have not returned for a long time.
+   * There is no structured progress stream for arbitrary tools, so this is a
+   * conservative "no result yet" stall hint, not proof that the tool is hung.
+   */
+  tick(now = this.now()) {
+    for (const state of this.sessions.values()) {
+      if (state.status !== 'running') continue
+      for (const call of state.tools) {
+        if (call.status !== 'running' || call.stalled) continue
+        const elapsed = Math.max(0, now - call.startedAt)
+        if (elapsed < this.toolStallThresholdMs) continue
+        call.stalled = true
+        call.stalledAt = now
+        state.lastEventAt = Math.max(state.lastEventAt, now)
+        const text = `长时间无结果：${call.action} 已运行 ${(elapsed / 1000).toFixed(1)}s（可能仍在执行）`
+        this._pushEvent(state, 'tool/stall', 'warn', text, now)
+        this._pushAlert(state, 'stall', 'warn', text, now)
+      }
     }
   }
 
@@ -386,10 +442,19 @@ export class SessionMonitor {
       const name = String(data.name || 'tool')
       const action = describeToolCall(name, data.arguments)
       const callId = data.callId || `call_${++this.sequence}`
+      const rawArguments =
+        typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments ?? {})
+      const signature = `${name}\u0000${rawArguments}`
+      const previous = state.failedCalls.get(signature)
+      const attempt =
+        previous && at - previous.at <= 10 * 60 * 1000 ? (previous.count || 1) + 1 : 1
       state.tools.push({
         callId,
         name,
         action,
+        signature,
+        attempt,
+        stalled: false,
         startedAt: at,
         endedAt: null,
         durationMs: null,
@@ -400,6 +465,11 @@ export class SessionMonitor {
       state.turnTools.total += 1
       state.turnTools.running += 1
       this._pushEvent(state, 'tool/call', 'info', action, at)
+      if (attempt > 1) {
+        const retryText = `正在重试：${action}（第 ${attempt} 次）`
+        this._pushEvent(state, 'tool/retry', 'warn', retryText, at)
+        this._pushAlert(state, 'retry', 'warn', retryText, at)
+      }
       return
     }
     if (type === 'tool/result') {
@@ -420,9 +490,26 @@ export class SessionMonitor {
       if (isError) {
         call.error = this._errorTextOf(data, call)
         state.turnTools.failed += 1
-        this._pushEvent(state, 'tool/error', 'error', `${call.action} 失败：${call.error}`, at)
+        if (call.signature) {
+          state.failedCalls.set(call.signature, {
+            count: call.attempt || 1,
+            at,
+            error: call.error,
+          })
+        }
+        const text =
+          `工具失败：${call.action}${call.attempt > 1 ? `（第 ${call.attempt} 次）` : ''}` +
+          `${call.stalled ? '（已长时间无结果）' : ''}：${call.error}`
+        this._pushEvent(state, 'tool/error', 'error', text, at)
+        this._pushAlert(state, 'failure', 'error', text, at)
       } else {
+        if (call.signature) state.failedCalls.delete(call.signature)
         state.turnTools.done += 1
+        if (call.stalled) {
+          const recovered = `已恢复：${call.action} 完成（总用时 ${(call.durationMs / 1000).toFixed(1)}s）`
+          this._pushEvent(state, 'tool/recovered', 'ok', recovered, at)
+          this._pushAlert(state, 'recovered', 'ok', recovered, at)
+        }
         if (call.durationMs >= 2000) {
           this._pushEvent(state, 'tool/done', 'ok', `${call.action} 完成（${(call.durationMs / 1000).toFixed(1)}s）`, at)
         }
@@ -519,6 +606,7 @@ export class SessionMonitor {
       turn: state.turn,
       step: state.step,
       goal: state.goal,
+      lastAlert: state.lastAlert ? { ...state.lastAlert } : null,
       lastEventAt: state.lastEventAt,
       lastAssistantAt: state.lastAssistantAt,
       turnElapsedMs,
@@ -545,6 +633,11 @@ export class SessionMonitor {
 
   publicState() {
     const now = this.now()
+    try {
+      this.tick(now)
+    } catch (err) {
+      console.error('[longstatus-monitor] stall check failed:', err)
+    }
     const sessions = Array.from(this.sessions.values()).map((state) => this._sessionSnapshot(state, now))
     sessions.sort((a, b) => {
       const ar = a.status === 'running' ? 0 : 1
@@ -575,6 +668,7 @@ export class SessionMonitor {
       activeSessionCount: running.length,
       sessions,
       totals,
+      alerts: this.alerts.slice(-50),
       events: this.events.slice(-300),
     }
   }

@@ -27,6 +27,9 @@
     ".dsh-ls-count-label { font-size: 11px; color: #6b7280; }",
     ".dsh-ls-current { font-size: 12px; line-height: 1.45; color: #111827; min-height: 18px; overflow-wrap: anywhere; }",
     ".dsh-ls-action { font-size: 11.5px; line-height: 1.45; color: #6b7280; min-height: 16px; overflow-wrap: anywhere; }",
+    ".dsh-ls-alert-line { display: none; font-size: 11.5px; line-height: 1.45; padding: 6px 8px; border-radius: 7px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }",
+    ".dsh-ls-alert-line.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }",
+    ".dsh-ls-alert-line.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
     ".dsh-ls-bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; position: relative; }",
     ".dsh-ls-bar > i { display: block; height: 100%; width: 0; background: #111827; border-radius: inherit; transition: width .2s linear; }",
     ".dsh-ls-bar.indeterminate > i { width: 35% !important; animation: dsh-ls-indeterminate 1.4s ease-in-out infinite; }",
@@ -73,6 +76,12 @@
     ".dsh-ls-event.tone-error .dsh-ls-event-type { color: #b91c1c; }",
     ".dsh-ls-event.tone-warn .dsh-ls-event-type { color: #b45309; }",
     ".dsh-ls-event.tone-ok .dsh-ls-event-type { color: #15803d; }",
+    ".dsh-ls-toasts { position: fixed; right: 22px; bottom: 166px; z-index: 2147483002; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 44px)); pointer-events: none; }",
+    ".dsh-ls-toast { pointer-events: auto; background: #ffffff; border: 1px solid #111827; border-left: 4px solid #d97706; border-radius: 10px; box-shadow: 0 14px 36px rgba(17,24,39,.22); padding: 10px 12px; display: flex; align-items: flex-start; gap: 10px; font-size: 12px; line-height: 1.5; color: #111827; }",
+    ".dsh-ls-toast.tone-error { border-left-color: #dc2626; }",
+    ".dsh-ls-toast.tone-ok { border-left-color: #16a34a; }",
+    ".dsh-ls-toast-text { flex: 1; overflow-wrap: anywhere; }",
+    ".dsh-ls-toast-close { border: 0; background: transparent; color: #6b7280; cursor: pointer; font: inherit; font-size: 14px; line-height: 1; padding: 0; }",
   ].join("\n");
 
   function mk(tag, className, text) {
@@ -125,7 +134,8 @@
 
   function eventTone(type) {
     if (type === "tool/error" || type === "error") return "error";
-    if (type === "todo" || type === "tool/done" || type === "turn/end") return "ok";
+    if (type === "tool/stall" || type === "tool/retry") return "warn";
+    if (type === "tool/recovered" || type === "todo" || type === "tool/done" || type === "turn/end") return "ok";
     return "info";
   }
 
@@ -173,6 +183,7 @@
     countRow.appendChild(countLabel);
     var currentLine = mk("div", "dsh-ls-current", "暂无活动中的会话");
     var actionLine = mk("div", "dsh-ls-action", "");
+    var alertLine = mk("div", "dsh-ls-alert-line", "");
     var cardBar = mk("div", "dsh-ls-bar");
     var cardBarFill = mk("i");
     cardBar.appendChild(cardBarFill);
@@ -183,6 +194,7 @@
     cardBody.appendChild(countRow);
     cardBody.appendChild(currentLine);
     cardBody.appendChild(actionLine);
+    cardBody.appendChild(alertLine);
     cardBody.appendChild(cardBar);
     cardBody.appendChild(metaLine);
     cardBody.appendChild(mini);
@@ -192,6 +204,9 @@
     root.appendChild(card);
     root.appendChild(pill);
     document.body.appendChild(root);
+
+    var toastWrap = mk("div", "dsh-ls-toasts");
+    document.body.appendChild(toastWrap);
 
     // ----- full modal -----
     var modal = mk("div");
@@ -216,6 +231,40 @@
     var modalOpen = false;
     var busy = false;
     var prevOverflow = "";
+    var alertsInitialized = false;
+    var seenAlertKeys = {};
+    var toastSeq = 0;
+
+    function alertKey(alert) {
+      return String(alert.id) + ":" + Math.round(Number(alert.t) || 0);
+    }
+
+    function removeToast(id) {
+      var node = document.getElementById(id);
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+    }
+
+    function showToast(alert) {
+      if (!toastWrap || !alert) return;
+      toastSeq += 1;
+      var id = "dsh-ls-toast-" + toastSeq;
+      var tone = alert.tone === "error" ? " tone-error" : alert.tone === "ok" ? " tone-ok" : "";
+      var toast = mk("div", "dsh-ls-toast" + tone);
+      toast.id = id;
+      toast.appendChild(mk("div", "dsh-ls-toast-text",
+        (alert.tone === "ok" ? "✓ " : "⚠ ") +
+        (alert.sessionTitle ? "[" + alert.sessionTitle + "] " : "") +
+        (alert.text || "")
+      ));
+      var close = mk("button", "dsh-ls-toast-close", "×");
+      close.type = "button";
+      close.title = "关闭";
+      close.addEventListener("click", function () { removeToast(id); });
+      toast.appendChild(close);
+      toastWrap.appendChild(toast);
+      while (toastWrap.children.length > 3) toastWrap.removeChild(toastWrap.firstChild);
+      setTimeout(function () { removeToast(id); }, 9000);
+    }
 
     function openModal() {
       modalOpen = true;
@@ -285,10 +334,31 @@
       lastState = data;
       var current = data.currentSession || null;
       var sessions = data.sessions || [];
+      var alerts = data.alerts || [];
       var activeCount = Number(data.activeSessionCount || 0);
       var todo = current && current.todo ? current.todo : null;
 
-      pillDot.style.background = activeCount > 0 ? "#16a34a" : (current ? "#6b7280" : "#9ca3af");
+      if (!alertsInitialized) {
+        alerts.forEach(function (alert) { seenAlertKeys[alertKey(alert)] = true; });
+        alertsInitialized = true;
+      } else {
+        alerts.forEach(function (alert) {
+          var key = alertKey(alert);
+          if (seenAlertKeys[key]) return;
+          seenAlertKeys[key] = true;
+          showToast(alert);
+        });
+      }
+
+      var recentCutoff = Date.now() - 15000;
+      var recentAlerts = alerts.filter(function (alert) { return Number(alert.t || 0) >= recentCutoff; });
+      var recentError = recentAlerts.some(function (alert) { return alert.tone === "error"; });
+      var recentWarn = recentAlerts.some(function (alert) { return alert.tone === "warn"; });
+      pillDot.style.background = recentError
+        ? "#dc2626"
+        : recentWarn
+          ? "#d97706"
+          : (activeCount > 0 ? "#16a34a" : (current ? "#6b7280" : "#9ca3af"));
       if (current && todo && todo.total > 0) {
         pillText.textContent = "任务监视 · " + todo.completed + "/" + todo.total;
       } else if (current && current.status === "running") {
@@ -338,6 +408,19 @@
       } else {
         currentLine.textContent = "空闲";
         actionLine.textContent = "";
+      }
+
+      var latestAlert = alerts.length ? alerts[alerts.length - 1] : null;
+      if (latestAlert && Date.now() - Number(latestAlert.t || 0) <= 60000) {
+        alertLine.style.display = "block";
+        alertLine.className = "dsh-ls-alert-line tone-" + (latestAlert.tone || "warn");
+        alertLine.textContent =
+          (latestAlert.tone === "ok" ? "✓ " : "⚠ ") +
+          (latestAlert.sessionTitle ? "[" + latestAlert.sessionTitle + "] " : "") +
+          (latestAlert.text || "");
+      } else {
+        alertLine.style.display = "none";
+        alertLine.textContent = "";
       }
 
       cardBar.classList.remove("indeterminate");

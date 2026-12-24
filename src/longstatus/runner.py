@@ -11,10 +11,23 @@ from pathlib import Path
 from typing import Iterable
 
 from .agents import AgentRun, Task, TaskItem
+from .interventions import build_plugin_messages
 from .metrics import compute_metrics, format_rate, format_seconds, summarize
 from .scenarios import MultiScenario, Scenario, get_scenario
 from .server import FaultServer, sha256_file
 from .tools import ToolBox
+
+
+def _combined_messages(run: AgentRun, events: list[dict], t_start: float, t_end: float, plugin_mode) -> list[dict]:
+    """Agent messages plus deterministic plugin/UI messages (when enabled)."""
+    messages = [
+        {"t": m.t, "content": m.content, "final": m.final, "source": "agent"}
+        for m in run.messages
+    ]
+    if plugin_mode:
+        messages.extend(build_plugin_messages(events, t_start, t_end, plugin_mode))
+    messages.sort(key=lambda m: float(m.get("t", 0.0)))
+    return messages
 
 
 def run_episode(agent, scenario, agent_label: str, run_index: int = 1) -> dict:
@@ -45,6 +58,7 @@ def run_episode(agent, scenario, agent_label: str, run_index: int = 1) -> dict:
             and sha256_file(str(destination)).lower() == server.expected_sha256.lower()
         )
         events = toolbox.all_events(include_timestamps=True)
+        plugin_mode = getattr(agent, "plugin_mode", None)
 
         record = {
             "agent": agent_label,
@@ -56,9 +70,8 @@ def run_episode(agent, scenario, agent_label: str, run_index: int = 1) -> dict:
             "task_success": actual_success,
             "expected_success": scenario.expected_success,
             "events": events,
-            "messages": [
-                {"t": m.t, "content": m.content, "final": m.final} for m in run.messages
-            ],
+            "messages": _combined_messages(run, events, t_start, t_end, plugin_mode),
+            "plugin_mode": plugin_mode,
             "steps": run.steps,
             "tokens": run.tokens,
             "error": run.error,
@@ -110,6 +123,7 @@ def _run_multi_episode(agent, scenario: MultiScenario, agent_label: str, run_ind
             )
         actual_success = all(successes)
         events = toolbox.all_events(include_timestamps=True)
+        plugin_mode = getattr(agent, "plugin_mode", None)
 
         record = {
             "agent": agent_label,
@@ -121,9 +135,8 @@ def _run_multi_episode(agent, scenario: MultiScenario, agent_label: str, run_ind
             "task_success": actual_success,
             "expected_success": scenario.expected_success,
             "events": events,
-            "messages": [
-                {"t": m.t, "content": m.content, "final": m.final} for m in run.messages
-            ],
+            "messages": _combined_messages(run, events, t_start, t_end, plugin_mode),
+            "plugin_mode": plugin_mode,
             "steps": run.steps,
             "tokens": run.tokens,
             "error": run.error,
