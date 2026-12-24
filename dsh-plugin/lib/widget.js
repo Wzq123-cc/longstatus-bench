@@ -469,6 +469,9 @@
       add("速度", job.speedText || "0.00 MB/s");
       add("剩余", job.etaText || "—");
       add("尝试", job.attemptText || "—");
+      if (job.resumedFromBytes > 0) add("续传", "从 " + fmtMB(job.resumedFromBytes) + " 继续");
+      if (job.proxy) add("代理", job.proxy);
+      if (job.headerNames && job.headerNames.length) add("请求头", job.headerNames.length + " 个");
       if (job.sha256Ok === true) add("校验", "SHA-256 通过");
       else if (job.sha256Ok === false) add("校验", "SHA-256 失败");
       wrap.appendChild(meta);

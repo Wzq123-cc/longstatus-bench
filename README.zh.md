@@ -66,7 +66,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 **实时模式：** `py scripts/live_demo.py --port 8765` 后在 <http://127.0.0.1:8765/> 打开同一页面，数据来自本地真实任务：三个并发下载由 FaultServer + `ToolBox` 实际执行，预处理读取下载字节并构造样本，训练是纯 Python 逻辑回归（5 epochs/120 步），评估真实计算准确率，报告写入 `results/live_report.md`。该模式下通知仍是演示规则（非 LLM），预计剩余按计划时长估算。详情见 [`demo/README.md`](demo/README.md)。
 
-**DSH 插件（v0.3.0，自动按项目/会话监视）：** [`dsh-plugin/`](dsh-plugin/) 是真正的 host 插件，**安装启用后即在每个项目/会话中自动生效**，不需要专门调用工具，也不需要提示词。它监听所有实时会话的 `session/event`（turn/step/工具调用/todo 计划/错误），并注入浮窗 + 全屏面板：有 todo 计划时显示 `x/y`、当前子任务和粗略 ETA；没有计划时显示当前工具动作与已用时间；面板列出所有项目/会话及事件时间线。可选的 `longstatus_*` 下载工具（真实 HTTP(S) 下载、重试、停滞检测、SHA-256 校验）仍保留用于文件任务。**已在真实 DSH 进程内验证自动模式**：没有调用任何 `longstatus_*` 工具，插件就自动捕获了当前会话标题、工作目录、正在执行的 `ops_bash` 调用，以及本轮 `todo_write` 计划，浮窗显示 `2/4` 和当前子任务。Node 测试（6 项）与浏览器 e2e 覆盖会话监视、浮窗、面板和下载工具（`cd dsh-plugin && node --test test/*.test.mjs`）。更新流程：重启 DSH 或在插件页关闭/重新启用（HMR 重载 host 代码），再刷新 DSH 页面加载新 widget 脚本。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
+**DSH 插件（v0.4.0，自动按项目/会话监视）：** [`dsh-plugin/`](dsh-plugin/) 是真正的 host 插件，**安装启用后即在每个项目/会话中自动生效**，不需要专门调用工具，也不需要提示词。它监听所有实时会话的 `session/event`（turn/step/工具调用/todo 计划/错误），并注入浮窗 + 全屏面板：有 todo 计划时显示 `x/y`、当前子任务和粗略 ETA；没有计划时显示当前工具动作与已用时间；面板列出所有项目/会话及事件时间线。可选的 `longstatus_*` 下载工具（真实 HTTP(S) 下载、重试、停滞检测、SHA-256 校验，支持自定义 headers/cookies、HTTP(S) 代理与 HTTP Range 续传）仍保留用于文件任务。**已在真实 DSH 进程内验证自动模式**：没有调用任何 `longstatus_*` 工具，插件就自动捕获了当前会话标题、工作目录、正在执行的 `ops_bash` 调用，以及本轮 `todo_write` 计划，浮窗显示 `2/4` 和当前子任务。Node 测试（13 项）与浏览器 e2e 覆盖会话监视、浮窗、面板、下载工具、认证 HTTP 代理、HTTPS CONNECT 代理和断点续传（`cd dsh-plugin && node --test test/*.test.mjs`）。更新流程：重启 DSH 或在插件页关闭/重新启用（HMR 重载 host 代码），再刷新 DSH 页面加载新 widget 脚本。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
 
 ## 场景（v0.1）
 

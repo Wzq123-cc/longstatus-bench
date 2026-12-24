@@ -2,10 +2,11 @@
 // detection, checksum verification, and structured progress/event state.
 import http from 'node:http'
 import https from 'node:https'
+import tls from 'node:tls'
 import crypto from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
-import { promises as fsp } from 'node:fs'
+import { promises as fsp, createReadStream } from 'node:fs'
 import { URL } from 'node:url'
 
 export const USER_RELEVANT_EVENTS = new Set([
@@ -76,6 +77,100 @@ function defaultDestination(url) {
   return path.join(os.homedir(), '.dsh', 'longstatus', 'downloads', filename)
 }
 
+function normalizeHeaders(input) {
+  const out = {}
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out
+  for (const [rawKey, rawValue] of Object.entries(input)) {
+    if (!rawKey || rawValue === null || rawValue === undefined) continue
+    const lower = rawKey.toLowerCase()
+    // These are owned by the downloader itself.
+    if (lower === 'host' || lower === 'content-length' || lower === 'range' || lower === 'if-range') continue
+    out[String(rawKey)] = String(rawValue)
+  }
+  return out
+}
+
+function parseProxy(input) {
+  const text = String(input ?? '').trim()
+  if (!text) return null
+  let parsed
+  try {
+    parsed = new URL(text)
+  } catch {
+    throw new Error('invalid proxy URL')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('unsupported proxy protocol (only http:// and https:// proxies are supported)')
+  }
+  const port = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80
+  let auth = null
+  if (parsed.username || parsed.password) {
+    const user = decodeURIComponent(parsed.username || '')
+    const pass = decodeURIComponent(parsed.password || '')
+    auth = 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64')
+  }
+  return {
+    protocol: parsed.protocol,
+    hostname: parsed.hostname,
+    port,
+    auth,
+    display: `${parsed.protocol}//${parsed.hostname}:${port}`,
+  }
+}
+
+function parseCookiePairs(input) {
+  const out = []
+  if (!input) return out
+  if (typeof input === 'object' && !Array.isArray(input)) {
+    for (const [name, value] of Object.entries(input)) {
+      if (!name || value === null || value === undefined) continue
+      out.push({ name: String(name).trim(), value: String(value) })
+    }
+    return out
+  }
+  if (typeof input === 'string') {
+    for (const piece of input.split(';')) {
+      const idx = piece.indexOf('=')
+      if (idx <= 0) continue
+      const name = piece.slice(0, idx).trim()
+      const value = piece.slice(idx + 1).trim()
+      if (name) out.push({ name, value })
+    }
+  }
+  return out
+}
+
+function domainMatches(host, domain) {
+  return host === domain || host.endsWith('.' + domain)
+}
+
+function pathMatches(pathname, cookiePath) {
+  if (!cookiePath) return true
+  if (pathname === cookiePath) return true
+  const base = cookiePath.endsWith('/') ? cookiePath : cookiePath + '/'
+  return pathname.startsWith(base)
+}
+
+function parseContentRange(value) {
+  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(String(value || '').trim())
+  if (!match) return null
+  return {
+    start: Number(match[1]),
+    end: Number(match[2]),
+    total: match[3] === '*' ? null : Number(match[3]),
+  }
+}
+
+function sha256File(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256')
+    const stream = createReadStream(filePath)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
 async function readSmall(stream, max = 256) {
   try {
     let out = ''
@@ -99,6 +194,10 @@ export class DownloadJob {
     retryBackoffMs = 1000,
     stallThresholdMs = 10000,
     requestTimeoutMs = 60000,
+    headers = null,
+    cookies = null,
+    proxy = null,
+    resume = true,
     onUpdate = null,
   }) {
     this.id = id
@@ -110,6 +209,17 @@ export class DownloadJob {
     this.retryBackoffMs = Math.round(clampNumber(retryBackoffMs, 0, 60000, 1000))
     this.stallThresholdMs = Math.round(clampNumber(stallThresholdMs, 100, 600000, 10000))
     this.requestTimeoutMs = Math.round(clampNumber(requestTimeoutMs, 500, 3600000, 60000))
+    this.customHeaders = normalizeHeaders(headers)
+    this.proxy = parseProxy(proxy)
+    this.resume = resume !== false
+    this.partPath = this.destination + '.part'
+    this.metaPath = this.destination + '.part.json'
+    this.resumedFromBytes = 0
+    this.rangeSupported = null
+    this.etag = null
+    this.lastModified = null
+    this.cookieJar = []
+    this._initCookies(cookies)
     this.onUpdate = typeof onUpdate === 'function' ? onUpdate : null
 
     this.state = 'pending' // pending -> running -> done | failed | canceled
@@ -131,6 +241,73 @@ export class DownloadJob {
     this._abort = new AbortController()
     this._lastProgressAt = Date.now()
     this._lastSampleAt = 0
+  }
+
+  _initCookies(cookies) {
+    let host = ''
+    try {
+      host = new URL(this.url).hostname.toLowerCase()
+    } catch {}
+    for (const pair of parseCookiePairs(cookies)) {
+      this.cookieJar.push({ name: pair.name, value: pair.value, domain: host, path: '/', secure: false })
+    }
+  }
+
+  _storeSetCookies(urlString, setCookies) {
+    if (!setCookies) return
+    let parsed
+    try {
+      parsed = new URL(urlString)
+    } catch {
+      return
+    }
+    const host = parsed.hostname.toLowerCase()
+    const list = Array.isArray(setCookies) ? setCookies : [setCookies]
+    for (const line of list) {
+      const parts = String(line || '').split(';')
+      const first = parts.shift() || ''
+      const idx = first.indexOf('=')
+      if (idx <= 0) continue
+      const name = first.slice(0, idx).trim()
+      const value = first.slice(idx + 1).trim()
+      if (!name) continue
+      let domain = host
+      let cookiePath = '/'
+      let secure = false
+      for (const part of parts) {
+        const eq = part.indexOf('=')
+        const key = (eq === -1 ? part : part.slice(0, eq)).trim().toLowerCase()
+        const val = eq === -1 ? '' : part.slice(eq + 1).trim()
+        if (key === 'domain' && val) domain = val.replace(/^\./, '').toLowerCase()
+        else if (key === 'path' && val.startsWith('/')) cookiePath = val
+        else if (key === 'secure') secure = true
+      }
+      this.cookieJar = this.cookieJar.filter(
+        (cookie) => !(cookie.name === name && cookie.domain === domain && cookie.path === cookiePath),
+      )
+      this.cookieJar.push({ name, value, domain, path: cookiePath, secure })
+    }
+    if (this.cookieJar.length > 300) this.cookieJar = this.cookieJar.slice(-300)
+  }
+
+  _cookieHeaderFor(urlString) {
+    let parsed
+    try {
+      parsed = new URL(urlString)
+    } catch {
+      return ''
+    }
+    const host = parsed.hostname.toLowerCase()
+    const pathname = parsed.pathname || '/'
+    return this.cookieJar
+      .filter(
+        (cookie) =>
+          domainMatches(host, cookie.domain) &&
+          pathMatches(pathname, cookie.path) &&
+          (!cookie.secure || parsed.protocol === 'https:'),
+      )
+      .map((cookie) => `${cookie.name}=${cookie.value}`)
+      .join('; ')
   }
 
   start() {
@@ -196,7 +373,85 @@ export class DownloadJob {
     return Math.max(0, (last.bytes - first.bytes) / seconds)
   }
 
-  async _request(urlString) {
+  _plainRequest(client, options, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false
+      let req
+      try {
+        req = client.request(options, (res) => {
+          if (settled) return
+          settled = true
+          resolve({ req, res })
+        })
+      } catch (err) {
+        reject(err)
+        return
+      }
+      req.on('error', (err) => {
+        if (settled) return
+        settled = true
+        reject(err)
+      })
+      req.setTimeout(timeoutMs, () => {
+        req.destroy(new Error(`request timeout after ${timeoutMs}ms`))
+      })
+      req.end()
+    })
+  }
+
+  _connectTunnel(targetHost, targetPort, signal) {
+    return new Promise((resolve, reject) => {
+      const proxy = this.proxy
+      const client = proxy.protocol === 'https:' ? https : http
+      let settled = false
+      let connectReq
+      const onAbort = () => {
+        try {
+          connectReq?.destroy(new Error('canceled'))
+        } catch {}
+        finish(reject, new Error('canceled'))
+      }
+      const finish = (fn, value) => {
+        if (settled) return
+        settled = true
+        signal?.removeEventListener('abort', onAbort)
+        fn(value)
+      }
+      try {
+        connectReq = client.request({
+          hostname: proxy.hostname,
+          port: proxy.port,
+          method: 'CONNECT',
+          path: `${targetHost}:${targetPort}`,
+          headers: {
+            Host: `${targetHost}:${targetPort}`,
+            ...(proxy.auth ? { 'Proxy-Authorization': proxy.auth } : {}),
+          },
+          agent: false,
+        })
+      } catch (err) {
+        reject(err)
+        return
+      }
+      connectReq.setTimeout(this.requestTimeoutMs, () => {
+        connectReq.destroy(new Error(`proxy CONNECT timeout after ${this.requestTimeoutMs}ms`))
+      })
+      connectReq.on('connect', (res, socket, head) => {
+        if (res.statusCode !== 200) {
+          socket.destroy()
+          finish(reject, new Error(`proxy CONNECT failed: HTTP ${res.statusCode}`))
+          return
+        }
+        if (head && head.length) socket.unshift(head)
+        finish(resolve, socket)
+      })
+      connectReq.on('error', (err) => finish(reject, err))
+      signal?.addEventListener('abort', onAbort, { once: true })
+      connectReq.end()
+    })
+  }
+
+  async _request(urlString, extraHeaders = {}) {
     let parsed
     try {
       parsed = new URL(urlString)
@@ -206,56 +461,177 @@ export class DownloadJob {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new Error(`unsupported protocol: ${parsed.protocol}`)
     }
-    const client = parsed.protocol === 'https:' ? https : http
-    return new Promise((resolve, reject) => {
+    const targetPort = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80
+    const headers = {
+      'User-Agent': 'dsh-longstatus/0.3',
+      Accept: '*/*',
+      'Accept-Encoding': 'identity',
+      ...this.customHeaders,
+      ...extraHeaders,
+    }
+    for (const key of Object.keys(headers)) {
+      if (key.toLowerCase() === 'host') delete headers[key]
+    }
+    headers.Host = parsed.host
+    const cookieHeader = this._cookieHeaderFor(parsed.href)
+    if (cookieHeader) headers.Cookie = headers.Cookie ? `${cookieHeader}; ${headers.Cookie}` : cookieHeader
+    const signal = this._abort.signal
+    const timeoutMs = this.requestTimeoutMs
+
+    if (!this.proxy) {
+      const client = parsed.protocol === 'https:' ? https : http
+      return this._plainRequest(
+        client,
+        {
+          protocol: parsed.protocol,
+          hostname: parsed.hostname,
+          port: targetPort,
+          path: (parsed.pathname || '/') + (parsed.search || ''),
+          method: 'GET',
+          headers,
+          signal,
+        },
+        timeoutMs,
+      )
+    }
+
+    const proxy = this.proxy
+    if (parsed.protocol === 'http:') {
+      const client = proxy.protocol === 'https:' ? https : http
+      const proxyHeaders = { ...headers, Host: parsed.host }
+      if (proxy.auth) proxyHeaders['Proxy-Authorization'] = proxy.auth
+      return this._plainRequest(
+        client,
+        {
+          protocol: proxy.protocol,
+          hostname: proxy.hostname,
+          port: proxy.port,
+          path: parsed.href,
+          method: 'GET',
+          headers: proxyHeaders,
+          signal,
+        },
+        timeoutMs,
+      )
+    }
+
+    // HTTPS target through an HTTP(S) proxy: CONNECT then TLS inside the tunnel.
+    const socket = await this._connectTunnel(parsed.hostname, targetPort, signal)
+    const tlsSocket = tls.connect({ socket, servername: parsed.hostname, ALPNProtocols: ['http/1.1'] })
+    await new Promise((resolve, reject) => {
       let settled = false
-      const fail = (err) => {
+      const cleanup = () => {
+        tlsSocket.removeListener('secureConnect', onSecure)
+        tlsSocket.removeListener('error', onError)
+        signal?.removeEventListener('abort', onAbort)
+      }
+      const onSecure = () => {
         if (settled) return
         settled = true
+        cleanup()
+        resolve()
+      }
+      const onError = (err) => {
+        if (settled) return
+        settled = true
+        cleanup()
         reject(err)
       }
-      const ok = (value) => {
+      const onAbort = () => {
         if (settled) return
         settled = true
-        resolve(value)
+        cleanup()
+        try {
+          tlsSocket.destroy()
+        } catch {}
+        reject(new Error('canceled'))
       }
-      const req = client.request(
-        parsed,
-        {
-          method: 'GET',
-          headers: { 'User-Agent': 'dsh-longstatus/0.2', Accept: '*/*' },
-          signal: this._abort.signal,
-        },
-        (res) => ok({ req, res }),
-      )
-      req.on('error', fail)
-      req.setTimeout(this.requestTimeoutMs, () => {
-        req.destroy(new Error(`request timeout after ${this.requestTimeoutMs}ms`))
-      })
-      req.end()
+      tlsSocket.once('secureConnect', onSecure)
+      tlsSocket.once('error', onError)
+      signal?.addEventListener('abort', onAbort, { once: true })
     })
+    return this._plainRequest(
+      https,
+      {
+        protocol: 'https:',
+        hostname: parsed.hostname,
+        port: targetPort,
+        path: (parsed.pathname || '/') + (parsed.search || ''),
+        method: 'GET',
+        headers,
+        agent: false,
+        createConnection: () => tlsSocket,
+        signal,
+      },
+      timeoutMs,
+    )
   }
 
   async _downloadOnce() {
-    const partPath = this.destination + '.part'
     await fsp.mkdir(path.dirname(this.destination), { recursive: true })
     let currentUrl = this.url
     let redirects = 0
     let req = null
-    let res = null
-    let stallTimer = null
-    let stalled = false
     let fh = null
+    let stallTimer = null
+
+    let offset = 0
+    let meta = null
+    if (this.resume) {
+      try {
+        const stat = await fsp.stat(this.partPath)
+        if (stat.isFile() && stat.size > 0) {
+          const raw = await fsp.readFile(this.metaPath, 'utf8').catch(() => null)
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed && parsed.url === this.url) {
+              const total = Number(parsed.totalBytes || 0)
+              if (!total || total >= stat.size) {
+                meta = parsed
+                offset = stat.size
+              }
+            }
+          }
+        }
+      } catch {}
+    }
+    if (offset <= 0) {
+      await fsp.rm(this.partPath, { force: true }).catch(() => {})
+      await fsp.rm(this.metaPath, { force: true }).catch(() => {})
+      offset = 0
+      meta = null
+      this.bytesReceived = 0
+      this.totalBytes = 0
+    } else {
+      this.bytesReceived = offset
+      this.totalBytes = Number(meta.totalBytes || 0)
+      this.resumedFromBytes = offset
+      this.rangeSupported = true
+      this._emit('resume', `resumed from ${offset} bytes`)
+    }
+    this._lastProgressAt = Date.now()
+    this._lastSampleAt = 0
+    this.samples = []
+    this.stalled = false
+
     try {
       for (;;) {
         if (this._canceled) return false
-        const response = await this._request(currentUrl)
+        const extraHeaders = {}
+        if (offset > 0) {
+          extraHeaders.Range = `bytes=${offset}-`
+          const validator = meta?.etag || meta?.lastModified
+          if (validator) extraHeaders['If-Range'] = validator
+        }
+        const response = await this._request(currentUrl, extraHeaders)
         req = response.req
-        res = response.res
+        const res = response.res
+        this._storeSetCookies(currentUrl, res.headers['set-cookie'])
         const status = res.statusCode || 0
         if ([301, 302, 303, 307, 308].includes(status)) {
           const location = res.headers.location
           res.resume()
+          req = null
           if (this._canceled) return false
           if (!location) {
             this.error = 'redirect without location header'
@@ -270,82 +646,150 @@ export class DownloadJob {
           currentUrl = new URL(location, currentUrl).href
           continue
         }
-        if (status !== 200) {
+
+        let rangeFallback = false
+        if (offset > 0 && status === 200) {
+          // Server ignored Range: restart from byte 0 on this response.
+          rangeFallback = true
+          this.rangeSupported = false
+          offset = 0
+          meta = null
+          this.resumedFromBytes = 0
+          this.bytesReceived = 0
+          this.totalBytes = 0
+          this._emit('resume', 'server ignored Range; restarting from 0')
+          await fsp.rm(this.partPath, { force: true }).catch(() => {})
+          await fsp.rm(this.metaPath, { force: true }).catch(() => {})
+        } else if (offset > 0) {
+          if (status === 416) {
+            const body = await readSmall(res)
+            this.error = `HTTP 416${body ? `: ${body}` : ''}`
+            this._emit('http_error', this.error)
+            await fsp.rm(this.partPath, { force: true }).catch(() => {})
+            await fsp.rm(this.metaPath, { force: true }).catch(() => {})
+            this.bytesReceived = 0
+            this.totalBytes = 0
+            this.resumedFromBytes = 0
+            return false
+          }
+          if (status !== 206) {
+            const body = await readSmall(res)
+            this.error = `HTTP ${status}`
+            this._emit('http_error', `HTTP ${status}${body ? `: ${body}` : ''}`)
+            return false
+          }
+          const contentRange = parseContentRange(res.headers['content-range'])
+          if (!contentRange || contentRange.start !== offset) {
+            this.error = `invalid Content-Range for resume at byte ${offset}: ${res.headers['content-range'] || '(missing)'}`
+            this._emit('disconnect', this.error)
+            await fsp.rm(this.partPath, { force: true }).catch(() => {})
+            await fsp.rm(this.metaPath, { force: true }).catch(() => {})
+            this.bytesReceived = 0
+            this.totalBytes = 0
+            return false
+          }
+          const remainingLength = Number(res.headers['content-length'])
+          this.totalBytes =
+            (contentRange.total != null && contentRange.total > 0 ? contentRange.total : 0) ||
+            (Number.isFinite(remainingLength) && remainingLength > 0 ? offset + remainingLength : 0) ||
+            Number(meta?.totalBytes || 0)
+          this.rangeSupported = true
+        } else if (status !== 200) {
           const body = await readSmall(res)
           this.error = `HTTP ${status}`
           this._emit('http_error', `HTTP ${status}${body ? `: ${body}` : ''}`)
           return false
+        } else {
+          this.bytesReceived = 0
+          const totalHeader = Number(res.headers['content-length'])
+          this.totalBytes = Number.isFinite(totalHeader) && totalHeader > 0 ? totalHeader : 0
+          await fsp.rm(this.partPath, { force: true }).catch(() => {})
+          await fsp.rm(this.metaPath, { force: true }).catch(() => {})
         }
-        break
-      }
-
-      const totalHeader = Number(res.headers['content-length'])
-      this.totalBytes = Number.isFinite(totalHeader) && totalHeader > 0 ? totalHeader : 0
-      this._lastProgressAt = Date.now()
-      this._lastSampleAt = 0
-      this.samples = []
-
-      stallTimer = setInterval(() => {
-        if (this._canceled || this.state !== 'running') return
-        const idle = Date.now() - this._lastProgressAt
-        if (!stalled && idle >= this.stallThresholdMs) {
-          stalled = true
-          this.stalled = true
-          this._emit('stall', `no data for ${(idle / 1000).toFixed(2)}s`)
+        if (rangeFallback) {
+          const totalHeader = Number(res.headers['content-length'])
+          this.totalBytes = Number.isFinite(totalHeader) && totalHeader > 0 ? totalHeader : 0
         }
-        if (idle >= this.requestTimeoutMs) {
-          req?.destroy(new Error(`request timeout after ${(idle / 1000).toFixed(1)}s without data`))
+
+        this._lastProgressAt = Date.now()
+        this._lastSampleAt = 0
+        this.samples = []
+        this.stalled = false
+        this._notify()
+
+        if (this.resume) {
+          const etag = res.headers.etag || meta?.etag || null
+          const lastModified = res.headers['last-modified'] || meta?.lastModified || null
+          this.etag = etag
+          this.lastModified = lastModified
+          meta = {
+            url: this.url,
+            totalBytes: this.totalBytes || 0,
+            etag: etag || null,
+            lastModified: lastModified || null,
+          }
+          await fsp.writeFile(this.metaPath, JSON.stringify(meta), 'utf8').catch(() => {})
         }
-      }, Math.max(50, Math.min(1000, Math.floor(Math.min(this.stallThresholdMs, this.requestTimeoutMs) / 4))))
 
-      const hash = crypto.createHash('sha256')
-      let received = 0
-      fh = await fsp.open(partPath, 'w')
-      for await (const chunk of res) {
-        if (this._canceled) throw new Error('canceled')
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-        await fh.write(buf)
-        hash.update(buf)
-        received += buf.length
-        this._recordProgress(Date.now(), received)
-      }
-      await fh.close()
-      fh = null
-      clearInterval(stallTimer)
-      stallTimer = null
+        stallTimer = setInterval(() => {
+          if (this._canceled || this.state !== 'running') return
+          const idle = Date.now() - this._lastProgressAt
+          if (!this.stalled && idle >= this.stallThresholdMs) {
+            this.stalled = true
+            this._emit('stall', `no data for ${(idle / 1000).toFixed(2)}s`)
+          }
+          if (idle >= this.requestTimeoutMs) {
+            req?.destroy(new Error(`request timeout after ${(idle / 1000).toFixed(1)}s without data`))
+          }
+        }, Math.max(50, Math.min(1000, Math.floor(Math.min(this.stallThresholdMs, this.requestTimeoutMs) / 4))))
 
-      if (this._canceled) {
-        await fsp.rm(partPath, { force: true }).catch(() => {})
-        return false
-      }
-      if (this.totalBytes && received < this.totalBytes) {
-        this.error = `incomplete download: ${received}/${this.totalBytes} bytes`
-        this._emit('disconnect', this.error)
-        await fsp.rm(partPath, { force: true }).catch(() => {})
-        return false
-      }
+        fh = await fsp.open(this.partPath, offset > 0 ? 'a' : 'w')
+        let received = offset
+        for await (const chunk of res) {
+          if (this._canceled) throw new Error('canceled')
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+          await fh.write(buf)
+          received += buf.length
+          this._recordProgress(Date.now(), received)
+        }
+        await fh.close()
+        fh = null
+        if (stallTimer) clearInterval(stallTimer)
+        stallTimer = null
 
-      const digest = hash.digest('hex')
-      this.sha256 = digest
-      if (this.expectedSha256 && digest.toLowerCase() !== this.expectedSha256.toLowerCase()) {
-        this.error = `sha256 mismatch: expected ${this.expectedSha256}, got ${digest}`
-        this.sha256Ok = false
-        this._emit('checksum_mismatch', this.error)
-        await fsp.rm(partPath, { force: true }).catch(() => {})
-        return false
+        if (this._canceled) return false
+        if (this.totalBytes && received < this.totalBytes) {
+          this.error = `incomplete download: ${received}/${this.totalBytes} bytes`
+          this._emit('disconnect', this.error)
+          return false
+        }
+        this.bytesReceived = received
+
+        const digest = await sha256File(this.partPath)
+        this.sha256 = digest
+        if (this.expectedSha256 && digest.toLowerCase() !== this.expectedSha256.toLowerCase()) {
+          this.error = `sha256 mismatch: expected ${this.expectedSha256}, got ${digest}`
+          this.sha256Ok = false
+          this._emit('checksum_mismatch', this.error)
+          await fsp.rm(this.partPath, { force: true }).catch(() => {})
+          await fsp.rm(this.metaPath, { force: true }).catch(() => {})
+          this.bytesReceived = 0
+          this.totalBytes = 0
+          this.resumedFromBytes = 0
+          return false
+        }
+        this.sha256Ok = this.expectedSha256 ? true : null
+        await fsp.rm(this.destination, { force: true }).catch(() => {})
+        await fsp.rename(this.partPath, this.destination)
+        await fsp.rm(this.metaPath, { force: true }).catch(() => {})
+        return true
       }
-      this.sha256Ok = this.expectedSha256 ? true : null
-      await fsp.rm(this.destination, { force: true }).catch(() => {})
-      await fsp.rename(partPath, this.destination)
-      return true
     } catch (err) {
       if (this._canceled || (err && (err.name === 'AbortError' || /canceled/i.test(String(err.message || ''))))) {
-        await fsp.rm(partPath, { force: true }).catch(() => {})
         return false
       }
       this.error = String((err && err.message) || err)
       this._emit('disconnect', this.error)
-      await fsp.rm(partPath, { force: true }).catch(() => {})
       return false
     } finally {
       if (stallTimer) clearInterval(stallTimer)
@@ -365,8 +809,6 @@ export class DownloadJob {
       for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
         if (this._canceled) break
         this.attempt = attempt
-        this.bytesReceived = 0
-        this.totalBytes = 0
         this.retrying = false
         this.stalled = false
         this.error = null
@@ -464,6 +906,12 @@ export class DownloadJob {
       url: this.url,
       destination: this.destination,
       filename: this.filename,
+      proxy: this.proxy ? this.proxy.display : null,
+      resume: this.resume,
+      resumedFromBytes: this.resumedFromBytes,
+      rangeSupported: this.rangeSupported,
+      headerNames: Object.keys(this.customHeaders),
+      cookieCount: this.cookieJar.length,
       state: this.state,
       bytesReceived: this.bytesReceived,
       totalBytes: this.totalBytes,
@@ -513,6 +961,10 @@ export class DownloadManager {
       retryBackoffMs: options.retryBackoffMs ?? options.retry_backoff_ms,
       stallThresholdMs: options.stallThresholdMs ?? options.stall_threshold_ms,
       requestTimeoutMs: options.requestTimeoutMs ?? options.request_timeout_ms,
+      headers: options.headers,
+      cookies: options.cookies,
+      proxy: options.proxy ?? options.proxyUrl ?? options.proxy_url ?? null,
+      resume: options.resume !== false,
     })
     this.jobs.push(job)
     this.byId.set(id, job)

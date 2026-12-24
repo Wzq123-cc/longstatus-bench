@@ -98,6 +98,11 @@ test('plugin registers tools, routes, system prompt and widget injection', async
       'longstatus_wait_any',
       'longstatus_wait_download',
     ])
+    const startSchema = mock.tools.find((tool) => tool.name === 'longstatus_start_download').parameters.properties
+    assert.ok(startSchema.headers)
+    assert.ok(startSchema.cookies)
+    assert.ok(startSchema.proxy)
+    assert.ok(startSchema.resume)
     assert.equal(mock.prompts.length, 1)
     assert.match(mock.prompts[0].text(), /longstatus_start_download/)
     assert.ok(mock.prompts[0].text().includes('主动'))

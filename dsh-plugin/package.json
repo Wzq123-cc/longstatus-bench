@@ -1,7 +1,7 @@
 {
   "name": "dsh-longstatus-monitor",
-  "version": "0.3.0",
-  "description": "LongStatus monitor for DeepSeek Harness: automatically monitors every DSH session's turn/tool/todo progress in a live floating widget and full panel, with optional real download tools (retries, stall detection, checksum verification).",
+  "version": "0.4.0",
+  "description": "LongStatus monitor for DeepSeek Harness: automatically monitors every DSH session's turn/tool/todo progress in a live floating widget and full panel, with optional real download tools supporting headers/cookies, HTTP(S) proxy, and HTTP Range resume.",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
@@ -26,7 +26,9 @@
     "progress",
     "monitor",
     "session",
-    "download"
+    "download",
+    "proxy",
+    "resume"
   ],
   "engines": {
     "node": ">=20"
