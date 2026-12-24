@@ -58,7 +58,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 ## Demo（离线 Web 演示）
 
-[`demo/index.html`](demo/index.html) 是零依赖的交互 Demo，直接用浏览器打开即可（不需要服务器和 API key）。它模拟一个**多阶段长任务**（复刻实验）：环境准备 → 下载实验数据集（内嵌 3 个并发下载：正常、HTTP 503 重试、中途停滞）→ 数据预处理 → 模型训练 → 评估验证 → 生成报告。页面展示分层任务、加权全局进度、当前 Agent 动作、嵌套下载进度/故障、系统事件时间线，以及 `silent` / `eventful` / `periodic`（默认）三种模式下 Agent 的用户可见通知；支持 1×/2×/4× 速度和重新开始。说明见 [`demo/README.md`](demo/README.md)。
+[`demo/index.html`](demo/index.html) 是零依赖的交互 Demo，直接用浏览器打开即可（不需要服务器和 API key）。它模拟一个**多阶段长任务**（复刻实验）：环境准备 → 下载实验数据集（内嵌 3 个并发下载：正常、HTTP 503 重试、中途停滞）→ 数据预处理 → 模型训练 → 评估验证 → 生成报告。顶部按「总任务 → 子任务」展示：**已完成子任务 x / 总数**、进行中 / 剩余几个、**当前子任务**的内部进度 / 预计剩余时间 / 当前 Agent 动作；左侧是 6 个子任务（下载阶段内嵌 3 个下载卡片），右侧是 `silent` / `eventful` / `periodic`（默认）三种模式下的 Agent 通知与系统事件时间线。支持 1×/2×/4× 速度和重新开始。说明见 [`demo/README.md`](demo/README.md)。
 
 ![LongStatus Demo](demo/preview.png)
 

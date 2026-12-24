@@ -62,7 +62,7 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 
 ## Demo (offline web UI)
 
-[`demo/index.html`](demo/index.html) is a zero-dependency interactive demo you can open directly in a browser (no server, no API key). It simulates a **multi-stage long task** (replicating an experiment): environment check → dataset download (3 nested concurrent downloads: clean, HTTP 503 retry, mid-stream stall) → preprocessing → training → evaluation → report. It shows a hierarchical task view, weighted global progress, the current Agent action, nested download progress/faults, a ground-truth event feed, and user-visible Agent notifications under three modes: `silent`, `eventful`, and `periodic` (default). You can switch 1×/2×/4× speed and replay; see [`demo/README.md`](demo/README.md).
+[`demo/index.html`](demo/index.html) is a zero-dependency interactive demo you can open directly in a browser (no server, no API key). It simulates a **multi-stage long task** (replicating an experiment): environment check → dataset download (3 nested concurrent downloads: clean, HTTP 503 retry, mid-stream stall) → preprocessing → training → evaluation → report. The top card is organized around the user's suggested model: **completed subtasks x / total**, how many are running/remaining, and a **current-subtask panel** with its own progress, estimated remaining time, and the current Agent action. The left column lists the six subtasks with their nested downloads; the right column shows user-visible Agent notifications (`silent` / `eventful` / `periodic`) and a ground-truth event feed. You can switch 1×/2×/4× speed and replay; see [`demo/README.md`](demo/README.md).
 
 ![LongStatus demo](demo/preview.png)
 
