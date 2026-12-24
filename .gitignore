@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Results / logs (keep small curated examples only)
+results/*
+!results/.gitkeep
+!results/example_report.md
+
+# Secrets / environment
+.env
+.env.*
+*.key
+*.pem
+secrets/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

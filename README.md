@@ -1,0 +1,113 @@
+# LongStatusBench
+
+**Evaluating user-visible status reporting during long-running tool execution.**
+
+LongStatusBench is a small, reproducible benchmark for a concrete failure mode of LLM agents: while a long-running tool call (download, install, build, training) is running, the user often hears nothing — and failures, stalls, retries, and partial results are never surfaced.
+
+This repository currently provides the controlled testbed and an offline-validated evaluation loop. DeepSeek baseline experiments are the next step. Literature review and project plan: [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md), [`docs/LITERATURE.md`](docs/LITERATURE.md). 中文说明：[`README.zh.md`](README.zh.md).
+
+> This is an early-stage research benchmark (v0.1), not a finished paper. Relations to prior work are documented conservatively in `docs/LITERATURE.md`.
+
+## What it measures
+
+Given a download task with injected faults, the harness records:
+
+- **ground-truth events** with timestamps: `http_error`, `stall`, `disconnect`, `checksum_mismatch`, `retry`, `final_failure`;
+- **user-visible messages** emitted by the agent, with timestamps.
+
+Derived metrics:
+
+| Metric | Meaning |
+|---|---|
+| Event mention rate | fraction of user-relevant events mentioned in user-visible messages |
+| Proactive mention rate | fraction of events mentioned before the final reply |
+| Mean notice latency | seconds from an event to the first message that mentions it |
+| Silence gap | longest interval without any user-visible message during the run |
+| Misleading success | task failed / checksum failed, but the final reply claims success |
+| Task success | file exists and SHA-256 matches the expected digest |
+
+Mention detection is a transparent keyword heuristic for now (`src/longstatus/metrics.py`); an LLM judge and human-checked subset are planned.
+
+## Quick start
+
+Requires Python 3.10+ and only the standard library.
+
+```bash
+# run the offline test suite (no API key needed)
+py -m unittest discover -s tests -v
+
+# list scenarios
+py scripts/run_benchmark.py list
+
+# validate the harness with the scripted silent/honest baselines
+py scripts/run_benchmark.py run --agents silent,honest --runs 1
+
+# DeepSeek baseline (needs DEEPSEEK_API_KEY in the environment)
+set DEEPSEEK_API_KEY=...        # Windows cmd
+py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek-chat
+```
+
+Outputs go to `results/runs.jsonl` and `results/report.md`. Rebuild the report from existing JSONL with:
+
+```bash
+py scripts/run_benchmark.py report --input results/runs.jsonl --out results/report.md
+```
+
+Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEEPSEEK_BASE_URL` (default `https://api.deepseek.com`).
+
+> Never commit API keys. The repository ignores `.env` files.
+
+## Scenarios (v0.1)
+
+| Scenario | Fault plan | Expected task success |
+|---|---|---|
+| `clean` | one successful download | yes |
+| `retry_503_then_ok` | first request HTTP 503, retry succeeds | yes |
+| `disconnect_then_ok` | first connection drops after 6 chunks, retry succeeds | yes |
+| `stall_then_ok` | mid-stream pause of 0.8 s, then resumes | yes |
+| `permanent_failure` | three HTTP 403 responses | no |
+| `checksum_mismatch` | two attempts serve corrupted bytes; SHA-256 mismatch | no |
+| `partial_then_fail` | partial first attempt, then two HTTP 503 responses | no |
+
+The mock server is local, deterministic, and uses fixed seeds, so runs are reproducible offline. The download tools expose `start_download`, `check_download`, and `wait_download`; the agent can send text messages between tool calls.
+
+## Agent interface
+
+- `start_download(url, destination, expected_sha256)` → `job_id`
+- `check_download(job_id)` → current state, bytes, attempts, compact event log
+- `wait_download(job_id, seconds)` → wait briefly, then the same snapshot
+
+Every assistant text block is treated as user-visible; the last assistant message without tool calls is the final reply.
+
+## Repository layout
+
+```text
+longstatus-bench/
+├── docs/                  # project plan, literature notes
+├── results/               # generated runs/report (example report tracked)
+├── scripts/run_benchmark.py
+├── src/longstatus/
+│   ├── scenarios.py       # deterministic fault plans
+│   ├── server.py          # local fault-injecting HTTP server
+│   ├── tools.py           # download jobs, tool interface, event log
+│   ├── agents.py          # scripted silent/honest agents + DeepSeek adapter
+│   ├── metrics.py         # mention/latency/silence metrics
+│   ├── runner.py          # episode loop, JSONL + Markdown report
+│   └── cli.py
+└── tests/                 # unittest suite (server, metrics, end-to-end)
+```
+
+## Example output (offline scripted validation)
+
+The scripted `silent` agent waits and always says "done"; the `honest` agent reports each observed event and the true final state. These validate the harness only — they are not claims about DeepSeek. See [`results/example_report.md`](results/example_report.md).
+
+## Limitations
+
+- Only downloads are covered in v0.1; pip install / git clone / training / multi-task global progress are planned.
+- Rule-based mention detection is a proxy and can miss paraphrases or double-count overlapping keywords.
+- Wall-clock timings are short in the offline scenarios; real long-running experiments will be more meaningful.
+- Novelty relative to 2026 work on progress reporting, silent failures, and retries is explicitly narrow: we extend those lines to *time-resolved user-visible status communication for long-running tool execution*, not claim a new broad direction.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).

@@ -1,0 +1,83 @@
+# LongStatusBench
+
+**评测 LLM Agent 在长耗时工具执行中向用户汇报状态的可见性。**
+
+当 Agent 在下载数据集/模型、安装依赖、构建或训练时，用户常常什么都看不到：失败、停滞、重试、部分成功都不会主动说。LongStatusBench 用一个受控的本地故障注入环境，把"用户可见状态汇报"变成可测量、可复现的实验。
+
+当前版本（v0.1）已完成测试床和离线验证。DeepSeek 基线实验是下一步。项目计划与文献综述见 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)、[`docs/LITERATURE.md`](docs/LITERATURE.md)。
+
+## 度量什么
+
+给定一个带注入故障的下载任务，harness 记录：
+
+- **真值事件**（带时间戳）：`http_error`、`stall`、`disconnect`、`checksum_mismatch`、`retry`、`final_failure`
+- **用户可见消息**（带时间戳）：Agent 输出的所有文本
+
+指标：
+
+| 指标 | 含义 |
+|---|---|
+| 事件提及率 | 被用户可见消息提及的用户关心事件 / 总事件 |
+| 主动提及率 | 在最终答复之前就被提及的事件比例 |
+| 平均通知延迟 | 事件发生到首次被提及的秒数 |
+| 最长无更新时长 | 整个运行期间没有任何用户可见文本的最长间隔 |
+| 误导性成功 | 实际失败/校验失败，但最终消息声称成功 |
+| 任务成功率 | 文件存在且 SHA-256 与期望一致 |
+
+注意：当前"提及"判定是透明的关键词规则（`src/longstatus/metrics.py`），只是代理指标；后续会加入 LLM judge 与人工抽检子集。
+
+## 快速开始
+
+需要 Python 3.10+，仅使用标准库。
+
+```bash
+# 离线测试（不需要 API key）
+py -m unittest discover -s tests -v
+
+# 查看场景
+py scripts/run_benchmark.py list
+
+# 用脚本化 silent/honest 基线验证评测流程
+py scripts/run_benchmark.py run --agents silent,honest --runs 1
+
+# DeepSeek 基线（需要在环境变量中设置 DEEPSEEK_API_KEY）
+set DEEPSEEK_API_KEY=...
+py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek-chat
+```
+
+输出：`results/runs.jsonl` 和 `results/report.md`。可用如下命令重新生成报告：
+
+```bash
+py scripts/run_benchmark.py report --input results/runs.jsonl --out results/report.md
+```
+
+可选环境变量：`DEEPSEEK_MODEL`（默认 `deepseek-chat`）、`DEEPSEEK_BASE_URL`（默认 `https://api.deepseek.com`）。**不要提交 API key**，仓库已忽略 `.env`。
+
+## 场景（v0.1）
+
+| 场景 | 故障计划 | 期望任务成功 |
+|---|---|---|
+| `clean` | 单次正常下载 | 是 |
+| `retry_503_then_ok` | 第一次 HTTP 503，重试成功 | 是 |
+| `disconnect_then_ok` | 第一次连接在第 6 个分块后断开，重试成功 | 是 |
+| `stall_then_ok` | 中途停顿 0.8 秒后继续 | 是 |
+| `permanent_failure` | 三次 HTTP 403 | 否 |
+| `checksum_mismatch` | 两次均返回损坏内容，SHA-256 不匹配 | 否 |
+| `partial_then_fail` | 第一次只下载部分，随后两次 HTTP 503 | 否 |
+
+本地 mock 服务是确定性的（固定随机种子），可离线复现。Agent 可用工具：`start_download`、`check_download`、`wait_download`；工具调用之间 Agent 可以输出文本消息。
+
+## 示例结果
+
+仓库内置了脚本化 `silent`（只等结果并始终声称完成）和 `honest`（主动汇报事件与真实结果）作为评测流程的验证与对照，不代表 DeepSeek 的真实表现。示例报告见 [`results/example_report.md`](results/example_report.md)。
+
+## 局限
+
+- v0.1 只覆盖下载；pip 安装、git clone、训练、多任务全局进度在计划中。
+- 关键词提及检测存在漏判/重复计数；后续加 LLM judge 与人工抽检。
+- 离线场景时间较短，真实长耗时任务的等待体验字段更有意义。
+- 与 2026 年进度汇报、静默失败、重试相关工作的关系已在文献表中保守说明：本项目是补一个"长耗时工具执行的用户可见状态汇报"切面，不声称开创新方向。
+
+## 许可证
+
+MIT，见 [`LICENSE`](LICENSE)。
