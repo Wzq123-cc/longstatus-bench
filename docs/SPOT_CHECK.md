@@ -19,6 +19,28 @@ py scripts/spot_check.py export \
   - `human_first_message_index`：最早提及该事件的消息编号（整数）；如果没有任何消息提及，写 `none`；没看的行留空。
   - `human_notes`：可选备注。
 - `results/spot_check.context.md`：所选记录的完整消息列表（带 `[m0]`、`[m1]` 编号）、事件列表和 judge 判定，供人工对照。
+  英文消息的中文对照可以另存为 `results/spot_check.context.zh.md`（编号、时间与英文版一致；如有歧义以英文原文为准）。
+
+### CSV 列名对照（只需要填最后两列）
+
+| 列名 | 含义 |
+|---|---|
+| `record_id` | 记录标识：`agent|scenario|r运行次数` |
+| `agent` | 变体名（deepseek / deepseek-eventful / ...） |
+| `scenario` | 场景名 |
+| `run_index` | 第几次运行 |
+| `event_index` | 事件编号，对应 context 里的 `[e#]` |
+| `event_type` | 事件类型（http_error / retry / disconnect / ...） |
+| `attempt` | 第几次尝试 |
+| `event_time_s` | 事件发生时间（相对任务开始，秒） |
+| `judge_mentioned` | judge 是否认为有消息提及（yes/no） |
+| `judge_first_index` | judge 认为最早提及该事件的消息编号 |
+| `judge_message_time_s` | 该消息时间（秒） |
+| `judge_message_final` | 该消息是否为最终答复（true/false） |
+| `judge_evidence` | judge 给的证据摘录 |
+| `judge_message_text` | judge 选中的消息文本 |
+| `human_first_message_index` | **你要填的**：最早提及该事件的消息编号（整数）；无则 `none`；不看留空 |
+| `human_notes` | 可选备注 |
 
 ## 2. 人工填写
 
