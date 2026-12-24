@@ -81,7 +81,7 @@ export function createTools(manager) {
       name: 'longstatus_start_download',
       description:
         '启动一个真实的 HTTP/HTTPS 后台下载任务，返回 job_id。下载器自动处理重试、停滞检测和可选的 SHA-256 校验，' +
-        '支持自定义 headers、cookies、HTTP/HTTPS 代理，以及 HTTP Range 断点续传（.part 文件保留）。' +
+        '支持自定义 headers、持久化 cookies、HTTP/HTTPS/SOCKS5 代理（可用环境变量自动选择），以及 HTTP Range 断点续传（.part 文件保留）。' +
         '只要任务涉及下载文件，就优先用本工具而不是 shell curl/wget，这样用户能在右下角「任务监视」看到实时进度。' +
         '启动后不要死循环轮询，用 longstatus_wait_download / longstatus_wait_any 等待进度或事件。',
       parameters: {
@@ -94,8 +94,14 @@ export function createTools(manager) {
             additionalProperties: { type: 'string' },
             description: '可选：自定义请求头，如 {"Authorization":"Bearer ...","Referer":"..."}；Host/Content-Length/Range/If-Range 由下载器管理',
           },
-          cookies: { type: 'string', description: '可选：Cookie 内容，如 "sid=abc; theme=dark"；重定向时自动保留同一域名的 Set-Cookie' },
-          proxy: { type: 'string', description: '可选：HTTP/HTTPS 代理 URL，如 http://127.0.0.1:7890 或 http://user:pass@host:port' },
+          cookies: {
+            type: 'string',
+            description: '可选：初始 Cookie，如 "sid=abc; theme=dark"；响应 Set-Cookie 会持久化到 ~/.dsh/longstatus/cookies.json，跨任务/DSH 重启复用',
+          },
+          proxy: {
+            type: 'string',
+            description: '可选：代理 URL（http://、https://、socks5://、socks5h://，支持 user:pass@ 认证）；不传或传 auto/env 时自动读取 HTTP(S)_PROXY/ALL_PROXY 与 NO_PROXY；传 direct 可强制直连',
+          },
           resume: { type: 'boolean', description: '可选：默认 true；对同一目标文件保留 .part 并用 HTTP Range 断点续传' },
           expected_sha256: { type: 'string', description: '可选：期望的 SHA-256，下载完成后校验' },
           max_attempts: { type: 'number', description: '最大尝试次数，默认 3' },

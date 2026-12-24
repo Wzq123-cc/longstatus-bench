@@ -1,6 +1,6 @@
 # dsh-longstatus-monitor
 
-LongStatus 任务监视插件（DSH host plugin，v0.4.0）。**安装并启用后自动生效**：插件监听 DSH 中**每个项目/会话**的会话事件（turn、step、工具调用、todo 计划、错误），自动生成任务进度并显示在右下角浮窗和全屏面板里——**不需要对 agent 说“用 longstatus”，也不需要调用任何特殊工具**。
+LongStatus 任务监视插件（DSH host plugin，v0.5.0）。**安装并启用后自动生效**：插件监听 DSH 中**每个项目/会话**的会话事件（turn、step、工具调用、todo 计划、错误），自动生成任务进度并显示在右下角浮窗和全屏面板里——**不需要对 agent 说“用 longstatus”，也不需要调用任何特殊工具**。
 
 > 入口是自动的：插件启用后，普通对话/任务完成过程中，进度会自己更新。
 > `longstatus_*` 下载工具仍然保留，但只是可选的下载增强，不是监视器的入口。
@@ -14,16 +14,24 @@ LongStatus 任务监视插件（DSH host plugin，v0.4.0）。**安装并启用�
 - **事件时间线**：开始/结束轮次、工具调用、失败、任务计划更新等
 - **可选下载任务**：agent 调用 `longstatus_start_download` 时，全屏面板还会显示下载任务（字节进度、速度、ETA、重试、停滞、SHA-256 校验）
 
-## 可选下载工具（`longstatus_*`，v0.4.0）
+## 可选下载工具（`longstatus_*`，v0.5.0）
 
 `longstatus_start_download` 支持这些可选参数（不影响自动监视）：
 
 | 参数 | 说明 |
 |---|---|
 | `headers` | 自定义请求头对象，例如 `{"Authorization":"Bearer ...","Referer":"https://example.com"}`。`Host`、`Content-Length`、`Range`、`If-Range` 由下载器管理，会被忽略。 |
-| `cookies` | Cookie 字符串，例如 `sid=abc; theme=dark`。同一任务内自动保存响应 `Set-Cookie`（按域名/路径匹配）并用于重定向。 |
-| `proxy` | HTTP 或 HTTPS 代理 URL，例如 `http://127.0.0.1:7890`、`http://user:pass@127.0.0.1:7890`、`https://proxy:8443`。`https://` 目标通过代理的 `CONNECT` 隧道传输。目前不支持 SOCKS/PAC。 |
+| `cookies` | 初始 Cookie 字符串，例如 `sid=abc; theme=dark`。响应 `Set-Cookie` 会写入持久化 cookie jar（`~/.dsh/longstatus/cookies.json`），后续任务和 DSH 重启后复用；按域名/路径/过期时间匹配。 |
+| `proxy` | 代理 URL：`http://`、`https://`、`socks5://`、`socks5h://`，支持 `user:pass@` 认证。`https://` 目标经 HTTP 代理时用 `CONNECT` 隧道；SOCKS5 支持域名/本地解析（`socks5h` 语义同 `socks5`，由代理解析域名）。不传或传 `auto`/`env` 时自动读取 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`（按目标协议），并遵守 `NO_PROXY`；传 `direct` 强制直连。目前不支持 PAC 脚本和系统代理 UI 自动发现。 |
 | `resume` | 默认 `true`。对同一目标文件保留 `.part` 和数据文件；下次重试或新任务使用 HTTP `Range` 从已下载字节继续（带 `If-Range` 校验 ETag/Last-Modified）。服务器不支持 Range（返回 200）时自动从 0 重下；416/不一致的 Content-Range 会清理后重试。 |
+
+并发保护：同一 `destination`（解析后的绝对路径）已有 `running`/`pending` 任务时，新的启动请求会直接失败并返回 `destination busy: <路径> is being written by job <id>`，不会再让两个任务互相覆盖 `.part`。
+
+Cookie 持久化说明：
+
+- 默认文件：`~/.dsh/longstatus/cookies.json`（明文 JSON）；删除该文件即可清空所有 cookie；
+- `DownloadManager` 构造时可传 `cookieStorePath` 自定义路径，或 `cookieStorePath: false` 禁用持久化（测试/隔离场景）；
+- Cookie 目前只由初始 `cookies` 和下载响应 `Set-Cookie` 更新；不自动从浏览器读取。
 
 断点续传细节：
 
@@ -52,10 +60,10 @@ LongStatus 任务监视插件（DSH host plugin，v0.4.0）。**安装并启用�
 
 ## 当前状态
 
-- 版本 `0.4.0`：自动监听 + 可选下载工具（headers / cookies / HTTP(S) proxy / Range resume）；已在本机 `desktop` profile 以本地 link 方式安装并启用。
+- 版本 `0.5.0`：自动监听 + 可选下载工具（headers / persistent cookies / HTTP(S)/SOCKS5 proxy + env auto / destination lock / Range resume）；已在本机 `desktop` profile 以本地 link 方式安装并启用。
 - **已在真实 DSH 进程内验证自动模式**：通过插件页/HMR 重载并刷新页面后，没有调用任何 `longstatus_*` 工具，插件自动捕获了当前会话的标题、`C:\DSH` 工作目录、正在执行的 `ops_bash` 工具调用；在本轮 `todo_write` 后，状态接口和浮窗自动显示 `2/4`、当前子任务、当前工具动作与耗时；全屏面板在 mock + 浏览器 e2e 中验证了多项目/会话（2 个不同项目、4/4 完成与事件时间线）。
-- Node 测试：`cd dsh-plugin && node --test test/*.test.mjs`（13 项）：下载管理、插件注册、自动 session 监视、工具动作描述、多项目种子/选择；新增传输测试覆盖自定义 headers、初始 Cookie、重定向 `Set-Cookie`、带认证的 HTTP 代理、HTTPS `CONNECT` 代理、任务内断线续传、跨任务取消后续传、服务器忽略 Range 的回退、无效代理拒绝。
-- **真实 DSH 工具链路验证（v0.4.0）**：重载插件后工具 schema 已包含 `headers`/`cookies`/`proxy`/`resume`；实际调用 `longstatus_start_download` 传入自定义 header、Cookie、本地认证代理 URL 和 `expected_sha256`，成功下载 64 KB 并通过 SHA-256 校验。断点续传与 HTTPS `CONNECT` 由本地 HTTP/HTTPS/代理夹具覆盖。
+- Node 测试：`cd dsh-plugin && node --test test/*.test.mjs`（17 项）：自动监视、插件注册、下载管理；传输测试覆盖自定义 headers、初始 Cookie、重定向 `Set-Cookie`、跨任务/重启持久化 Cookie、带认证的 HTTP 代理、HTTPS `CONNECT` 代理、带认证的 SOCKS5（http 与 https 目标）、环境变量 `HTTP_PROXY` + `NO_PROXY` 自动选择、任务内断线续传、跨任务取消后续传、服务器忽略 Range 的回退、无效代理拒绝、同一 destination 并发拒绝。
+- **真实 DSH 工具链路验证（v0.4.0）**：重载插件后工具 schema 已包含 `headers`/`cookies`/`proxy`/`resume`；实际调用 `longstatus_start_download` 传入自定义 header、Cookie、本地认证代理 URL 和 `expected_sha256`，成功下载 64 KB 并通过 SHA-256 校验。v0.5.0 新增 SOCKS5 / 持久 Cookie / 并发拒绝 / env 自动代理由上述 Node 传输测试和本地 HTTP/HTTPS/代理夹具覆盖。
 - 浏览器 e2e（mock DSH 页面 + 真实本地服务）验证了浮窗卡片、全屏面板、todo 进度、无计划时的当前动作和完成状态，无页面 JS 错误；截图见 `preview.png`、`preview-modal.png`。
 
 ## 已知限制 / 后续
@@ -64,7 +72,7 @@ LongStatus 任务监视插件（DSH host plugin，v0.4.0）。**安装并启用�
 - 监视的是 DSH 会话事件，不解析终端子进程内部输出；一个长时间运行的 shell 命令会显示为“正在执行：终端：… · 已用 Ns”，直到工具返回。
 - 状态与事件历史保存在 host 内存：页面刷新不影响监听；**DSH 进程重启后事件历史/计时会清空**（标题与 todo 集合会尽量从会话投影恢复，但需要新事件进入进行中状态）。空事件时浮窗显示等待。
 - 监视当前 profile 内的所有会话（包括子代理会话）；没有按项目/会话过滤或暂停开关。
-- 可选下载工具支持简单 HTTP(S) GET、headers/cookies、HTTP(S) 代理和 Range 续传；但代理不支持 SOCKS/PAC，Cookie 仅在单个任务内保存（不持久化 cookie jar），不支持自定义 CA/跳过 TLS 校验；下载任务本身在内存中，DSH 重启会终止进行中的任务（之后用相同 destination 再启动可续传 `.part`）。
+- 可选下载工具支持简单 HTTP(S) GET、headers/cookies、HTTP(S)/SOCKS5 代理、环境变量自动代理和 Range 续传；但**不支持 PAC 脚本/系统代理界面自动发现**，SOCKS 仅支持 SOCKS5（含 user/pass 认证），不支持自定义 CA/跳过 TLS 校验；Cookie 明文保存在 `~/.dsh/longstatus/cookies.json`，不自动从浏览器读取；服务器不支持 Range 时**协议上无法真正续传**，只能从头重下；下载任务本身在内存中，DSH 重启会终止进行中的任务（之后用相同 destination 再启动可续传 `.part`）。同一 destination 的并发任务现在会被拒绝（`destination busy`），不会互相覆盖。
 - 界面为中文；未在 Windows 以外平台实机验证；未发布到插件市场。
 
 ## 文件

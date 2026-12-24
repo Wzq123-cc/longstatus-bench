@@ -3,10 +3,11 @@
 import http from 'node:http'
 import https from 'node:https'
 import tls from 'node:tls'
+import net from 'node:net'
 import crypto from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
-import { promises as fsp, createReadStream } from 'node:fs'
+import { promises as fsp, createReadStream, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { URL } from 'node:url'
 
 export const USER_RELEVANT_EVENTS = new Set([
@@ -99,22 +100,232 @@ function parseProxy(input) {
   } catch {
     throw new Error('invalid proxy URL')
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('unsupported proxy protocol (only http:// and https:// proxies are supported)')
+  const scheme = parsed.protocol
+  if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(scheme)) {
+    throw new Error('unsupported proxy protocol (supported: http://, https://, socks5://, socks5h://)')
   }
-  const port = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80
-  let auth = null
-  if (parsed.username || parsed.password) {
-    const user = decodeURIComponent(parsed.username || '')
-    const pass = decodeURIComponent(parsed.password || '')
-    auth = 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64')
-  }
+  const kind = scheme === 'socks5:' || scheme === 'socks5h:' ? 'socks5' : 'http'
+  const port = parsed.port
+    ? Number(parsed.port)
+    : kind === 'socks5'
+      ? 1080
+      : scheme === 'https:'
+        ? 443
+        : 80
+  const username = decodeURIComponent(parsed.username || '')
+  const password = decodeURIComponent(parsed.password || '')
+  const auth = username || password ? 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64') : null
   return {
-    protocol: parsed.protocol,
+    kind,
+    protocol: scheme,
     hostname: parsed.hostname,
     port,
+    username,
+    password,
     auth,
-    display: `${parsed.protocol}//${parsed.hostname}:${port}`,
+    display: `${scheme}//${parsed.hostname}:${port}`,
+  }
+}
+
+function bypassProxyFor(targetUrl, noProxy) {
+  if (!noProxy) return false
+  let parsed
+  try {
+    parsed = new URL(targetUrl)
+  } catch {
+    return false
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
+  for (const raw of String(noProxy).split(',')) {
+    let token = raw.trim().toLowerCase()
+    if (!token) continue
+    if (token === '*') return true
+    if (token.startsWith('.')) token = token.slice(1)
+    let tokenHost = token
+    let tokenPort = null
+    if (!token.startsWith('[')) {
+      const idx = token.lastIndexOf(':')
+      if (idx > 0 && token.indexOf(':') === idx) {
+        tokenHost = token.slice(0, idx)
+        tokenPort = token.slice(idx + 1)
+      }
+    }
+    if (tokenPort && tokenPort !== port) continue
+    if (host === tokenHost || host.endsWith('.' + tokenHost)) return true
+  }
+  return false
+}
+
+function resolveProxy(input, targetUrl) {
+  const value = input == null ? 'auto' : String(input).trim()
+  if (!value || ['direct', 'none', 'off', 'false'].includes(value.toLowerCase())) return null
+  if (['auto', 'env', 'system'].includes(value.toLowerCase())) {
+    if (bypassProxyFor(targetUrl, process.env.NO_PROXY || process.env.no_proxy)) return null
+    const isHttps = (() => {
+      try {
+        return new URL(targetUrl).protocol === 'https:'
+      } catch {
+        return false
+      }
+    })()
+    const env = process.env
+    const candidates = isHttps
+      ? [env.HTTPS_PROXY, env.https_proxy, env.ALL_PROXY, env.all_proxy, env.HTTP_PROXY, env.http_proxy]
+      : [env.HTTP_PROXY, env.http_proxy, env.ALL_PROXY, env.all_proxy, env.HTTPS_PROXY, env.https_proxy]
+    const raw = candidates.find((item) => typeof item === 'string' && item.trim())
+    return raw ? parseProxy(raw.trim()) : null
+  }
+  return parseProxy(value)
+}
+
+function defaultCookiePath() {
+  return path.join(os.homedir(), '.dsh', 'longstatus', 'cookies.json')
+}
+
+// Persistent cookie jar shared by all downloads of a manager (and across
+// restarts through the JSON file). Pass filePath = null for a job-local store.
+class CookieStore {
+  constructor(filePath = null) {
+    this.filePath = filePath || null
+    this.entries = []
+    if (this.filePath) this.load()
+  }
+
+  load() {
+    try {
+      const raw = readFileSync(this.filePath, 'utf8')
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        this.entries = parsed
+          .filter((item) => item && typeof item.name === 'string' && typeof item.domain === 'string')
+          .map((item) => ({
+            name: String(item.name),
+            value: String(item.value ?? ''),
+            domain: String(item.domain).toLowerCase(),
+            path: typeof item.path === 'string' && item.path.startsWith('/') ? item.path : '/',
+            secure: Boolean(item.secure),
+            expiresAt: Number.isFinite(Number(item.expiresAt)) && Number(item.expiresAt) > 0 ? Number(item.expiresAt) : null,
+          }))
+      }
+    } catch {}
+    this.prune()
+  }
+
+  prune() {
+    const now = Date.now()
+    this.entries = this.entries.filter((cookie) => !cookie.expiresAt || cookie.expiresAt > now)
+  }
+
+  save() {
+    if (!this.filePath) return
+    try {
+      this.prune()
+      mkdirSync(path.dirname(this.filePath), { recursive: true })
+      const temp = this.filePath + '.tmp'
+      writeFileSync(temp, JSON.stringify(this.entries, null, 2), 'utf8')
+      renameSync(temp, this.filePath)
+    } catch {}
+  }
+
+  count() {
+    this.prune()
+    return this.entries.length
+  }
+
+  seed(urlString, pairs) {
+    if (!pairs.length) return
+    let host = ''
+    try {
+      host = new URL(urlString).hostname.toLowerCase()
+    } catch {}
+    const now = Date.now()
+    for (const pair of pairs) {
+      this.entries = this.entries.filter(
+        (cookie) => !(cookie.name === pair.name && cookie.domain === host && cookie.path === '/'),
+      )
+      this.entries.push({
+        name: pair.name,
+        value: pair.value,
+        domain: host,
+        path: '/',
+        secure: false,
+        expiresAt: null,
+      })
+    }
+    if (this.filePath) this.save()
+  }
+
+  storeSetCookies(urlString, setCookies) {
+    if (!setCookies) return
+    let parsed
+    try {
+      parsed = new URL(urlString)
+    } catch {
+      return
+    }
+    const host = parsed.hostname.toLowerCase()
+    const list = Array.isArray(setCookies) ? setCookies : [setCookies]
+    const now = Date.now()
+    let changed = false
+    for (const line of list) {
+      const parts = String(line || '').split(';')
+      const first = parts.shift() || ''
+      const idx = first.indexOf('=')
+      if (idx <= 0) continue
+      const name = first.slice(0, idx).trim()
+      const value = first.slice(idx + 1).trim()
+      if (!name) continue
+      let domain = host
+      let cookiePath = '/'
+      let secure = false
+      let expiresAt = null
+      for (const part of parts) {
+        const eq = part.indexOf('=')
+        const key = (eq === -1 ? part : part.slice(0, eq)).trim().toLowerCase()
+        const val = eq === -1 ? '' : part.slice(eq + 1).trim()
+        if (key === 'domain' && val) domain = val.replace(/^\./, '').toLowerCase()
+        else if (key === 'path' && val.startsWith('/')) cookiePath = val
+        else if (key === 'secure') secure = true
+        else if (key === 'max-age') {
+          const seconds = Number(val)
+          if (Number.isFinite(seconds)) expiresAt = Date.now() + seconds * 1000
+        } else if (key === 'expires') {
+          const time = Date.parse(val)
+          if (Number.isFinite(time)) expiresAt = time
+        }
+      }
+      this.entries = this.entries.filter(
+        (cookie) => !(cookie.name === name && cookie.domain === domain && cookie.path === cookiePath),
+      )
+      changed = true
+      if (expiresAt != null && expiresAt <= now) continue
+      this.entries.push({ name, value, domain, path: cookiePath, secure, expiresAt: expiresAt || null })
+    }
+    if (this.entries.length > 500) this.entries = this.entries.slice(-500)
+    if (changed && this.filePath) this.save()
+  }
+
+  headerFor(urlString) {
+    let parsed
+    try {
+      parsed = new URL(urlString)
+    } catch {
+      return ''
+    }
+    this.prune()
+    const host = parsed.hostname.toLowerCase()
+    const pathname = parsed.pathname || '/'
+    const secureOnly = parsed.protocol === 'https:'
+    return this.entries
+      .filter(
+        (cookie) =>
+          domainMatches(host, cookie.domain) &&
+          pathMatches(pathname, cookie.path) &&
+          (!cookie.secure || secureOnly),
+      )
+      .map((cookie) => `${cookie.name}=${cookie.value}`)
+      .join('; ')
   }
 }
 
@@ -171,6 +382,87 @@ function sha256File(filePath) {
   })
 }
 
+function ipv6Bytes(address) {
+  let text = String(address)
+  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1)
+  const halves = text.split('::')
+  const head = halves[0] ? halves[0].split(':') : []
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(':') : []
+  const parts = halves.length > 1 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head
+  const buffer = Buffer.alloc(16)
+  for (let i = 0; i < 8; i += 1) buffer.writeUInt16BE(parseInt(parts[i] || '0', 16) || 0, i * 2)
+  return buffer
+}
+
+function socketWrite(socket, buffer) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const onError = (err) => {
+      if (settled) return
+      settled = true
+      reject(err)
+    }
+    socket.once('error', onError)
+    socket.write(buffer, (err) => {
+      if (settled) return
+      settled = true
+      socket.removeListener('error', onError)
+      if (err) reject(err)
+      else resolve()
+    })
+  })
+}
+
+function socketReadExactly(socket, size, signal) {
+  return new Promise((resolve, reject) => {
+    if (size === 0) {
+      resolve(Buffer.alloc(0))
+      return
+    }
+    const chunks = []
+    let total = 0
+    let settled = false
+    const cleanup = () => {
+      socket.removeListener('readable', onReadable)
+      socket.removeListener('error', onError)
+      socket.removeListener('end', onEnd)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const finish = (fn, value) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      fn(value)
+    }
+    const onReadable = () => {
+      try {
+        while (total < size) {
+          const chunk = socket.read(size - total)
+          if (chunk === null) break
+          chunks.push(chunk)
+          total += chunk.length
+        }
+        if (total >= size) finish(resolve, Buffer.concat(chunks, size))
+      } catch (err) {
+        finish(reject, err)
+      }
+    }
+    const onError = (err) => finish(reject, err)
+    const onEnd = () => finish(reject, new Error('proxy closed connection during handshake'))
+    const onAbort = () => {
+      try {
+        socket.destroy(new Error('canceled'))
+      } catch {}
+      finish(reject, new Error('canceled'))
+    }
+    socket.on('readable', onReadable)
+    socket.once('error', onError)
+    socket.once('end', onEnd)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    onReadable()
+  })
+}
+
 async function readSmall(stream, max = 256) {
   try {
     let out = ''
@@ -198,6 +490,7 @@ export class DownloadJob {
     cookies = null,
     proxy = null,
     resume = true,
+    cookieStore = null,
     onUpdate = null,
   }) {
     this.id = id
@@ -210,7 +503,7 @@ export class DownloadJob {
     this.stallThresholdMs = Math.round(clampNumber(stallThresholdMs, 100, 600000, 10000))
     this.requestTimeoutMs = Math.round(clampNumber(requestTimeoutMs, 500, 3600000, 60000))
     this.customHeaders = normalizeHeaders(headers)
-    this.proxy = parseProxy(proxy)
+    this.proxy = resolveProxy(proxy, this.url)
     this.resume = resume !== false
     this.partPath = this.destination + '.part'
     this.metaPath = this.destination + '.part.json'
@@ -218,7 +511,8 @@ export class DownloadJob {
     this.rangeSupported = null
     this.etag = null
     this.lastModified = null
-    this.cookieJar = []
+    this.cookieStore = cookieStore || new CookieStore(null)
+    this.cookieJar = this.cookieStore.entries
     this._initCookies(cookies)
     this.onUpdate = typeof onUpdate === 'function' ? onUpdate : null
 
@@ -244,70 +538,15 @@ export class DownloadJob {
   }
 
   _initCookies(cookies) {
-    let host = ''
-    try {
-      host = new URL(this.url).hostname.toLowerCase()
-    } catch {}
-    for (const pair of parseCookiePairs(cookies)) {
-      this.cookieJar.push({ name: pair.name, value: pair.value, domain: host, path: '/', secure: false })
-    }
+    this.cookieStore.seed(this.url, parseCookiePairs(cookies))
   }
 
   _storeSetCookies(urlString, setCookies) {
-    if (!setCookies) return
-    let parsed
-    try {
-      parsed = new URL(urlString)
-    } catch {
-      return
-    }
-    const host = parsed.hostname.toLowerCase()
-    const list = Array.isArray(setCookies) ? setCookies : [setCookies]
-    for (const line of list) {
-      const parts = String(line || '').split(';')
-      const first = parts.shift() || ''
-      const idx = first.indexOf('=')
-      if (idx <= 0) continue
-      const name = first.slice(0, idx).trim()
-      const value = first.slice(idx + 1).trim()
-      if (!name) continue
-      let domain = host
-      let cookiePath = '/'
-      let secure = false
-      for (const part of parts) {
-        const eq = part.indexOf('=')
-        const key = (eq === -1 ? part : part.slice(0, eq)).trim().toLowerCase()
-        const val = eq === -1 ? '' : part.slice(eq + 1).trim()
-        if (key === 'domain' && val) domain = val.replace(/^\./, '').toLowerCase()
-        else if (key === 'path' && val.startsWith('/')) cookiePath = val
-        else if (key === 'secure') secure = true
-      }
-      this.cookieJar = this.cookieJar.filter(
-        (cookie) => !(cookie.name === name && cookie.domain === domain && cookie.path === cookiePath),
-      )
-      this.cookieJar.push({ name, value, domain, path: cookiePath, secure })
-    }
-    if (this.cookieJar.length > 300) this.cookieJar = this.cookieJar.slice(-300)
+    this.cookieStore.storeSetCookies(urlString, setCookies)
   }
 
   _cookieHeaderFor(urlString) {
-    let parsed
-    try {
-      parsed = new URL(urlString)
-    } catch {
-      return ''
-    }
-    const host = parsed.hostname.toLowerCase()
-    const pathname = parsed.pathname || '/'
-    return this.cookieJar
-      .filter(
-        (cookie) =>
-          domainMatches(host, cookie.domain) &&
-          pathMatches(pathname, cookie.path) &&
-          (!cookie.secure || parsed.protocol === 'https:'),
-      )
-      .map((cookie) => `${cookie.name}=${cookie.value}`)
-      .join('; ')
+    return this.cookieStore.headerFor(urlString)
   }
 
   start() {
@@ -451,6 +690,136 @@ export class DownloadJob {
     })
   }
 
+  async _wrapTls(socket, servername, signal) {
+    const tlsSocket = tls.connect({ socket, servername, ALPNProtocols: ['http/1.1'] })
+    await new Promise((resolve, reject) => {
+      let settled = false
+      const cleanup = () => {
+        tlsSocket.removeListener('secureConnect', onSecure)
+        tlsSocket.removeListener('error', onError)
+        signal?.removeEventListener('abort', onAbort)
+      }
+      const onSecure = () => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve()
+      }
+      const onError = (err) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(err)
+      }
+      const onAbort = () => {
+        if (settled) return
+        settled = true
+        cleanup()
+        try {
+          tlsSocket.destroy()
+        } catch {}
+        reject(new Error('canceled'))
+      }
+      tlsSocket.once('secureConnect', onSecure)
+      tlsSocket.once('error', onError)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+    return tlsSocket
+  }
+
+  async _connectSocks(targetHost, targetPort, signal) {
+    const proxy = this.proxy
+    let socket
+    try {
+      socket = await new Promise((resolve, reject) => {
+        let settled = false
+        const sock = net.connect({ host: proxy.hostname, port: proxy.port })
+        const cleanup = () => signal?.removeEventListener('abort', onAbort)
+        const onError = (err) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          reject(err)
+        }
+        const onConnect = () => {
+          if (settled) return
+          settled = true
+          cleanup()
+          resolve(sock)
+        }
+        const onAbort = () => {
+          if (settled) return
+          settled = true
+          cleanup()
+          try {
+            sock.destroy()
+          } catch {}
+          reject(new Error('canceled'))
+        }
+        sock.setTimeout(this.requestTimeoutMs, () => {
+          sock.destroy(new Error(`SOCKS5 proxy timeout after ${this.requestTimeoutMs}ms`))
+        })
+        sock.once('error', onError)
+        sock.once('connect', onConnect)
+        signal?.addEventListener('abort', onAbort, { once: true })
+      })
+      socket.setNoDelay(true)
+      const methods = proxy.username || proxy.password ? [0x00, 0x02] : [0x00]
+      await socketWrite(socket, Buffer.from([5, methods.length, ...methods]))
+      const greeting = await socketReadExactly(socket, 2, signal)
+      if (greeting[0] !== 5) throw new Error('invalid SOCKS5 proxy response')
+      if (greeting[1] === 2) {
+        if (!proxy.username && !proxy.password) throw new Error('SOCKS5 proxy requires authentication')
+        const user = Buffer.from(proxy.username, 'utf8')
+        const pass = Buffer.from(proxy.password, 'utf8')
+        if (user.length > 255 || pass.length > 255) throw new Error('SOCKS5 credentials too long')
+        await socketWrite(
+          socket,
+          Buffer.concat([Buffer.from([1, user.length]), user, Buffer.from([pass.length]), pass]),
+        )
+        const authReply = await socketReadExactly(socket, 2, signal)
+        if (authReply[1] !== 0) throw new Error('SOCKS5 authentication failed')
+      } else if (greeting[1] !== 0) {
+        throw new Error('SOCKS5 proxy has no acceptable authentication method')
+      }
+      const host = String(targetHost).replace(/^\[|\]$/g, '')
+      const ipVersion = net.isIP(host)
+      let address
+      if (ipVersion === 4) {
+        address = Buffer.concat([Buffer.from([1]), Buffer.from(host.split('.').map((part) => Number(part)))])
+      } else if (ipVersion === 6) {
+        address = Buffer.concat([Buffer.from([4]), ipv6Bytes(host)])
+      } else {
+        const name = Buffer.from(host, 'utf8')
+        if (name.length > 255) throw new Error('target hostname too long for SOCKS5')
+        address = Buffer.concat([Buffer.from([3, name.length]), name])
+      }
+      const portBytes = Buffer.alloc(2)
+      portBytes.writeUInt16BE(targetPort)
+      await socketWrite(socket, Buffer.concat([Buffer.from([5, 1, 0]), address, portBytes]))
+      const reply = await socketReadExactly(socket, 4, signal)
+      if (reply[0] !== 5) throw new Error('invalid SOCKS5 proxy response')
+      if (reply[1] !== 0) throw new Error(`SOCKS5 connect failed with code ${reply[1]}`)
+      let addressLength
+      if (reply[3] === 1) addressLength = 4
+      else if (reply[3] === 4) addressLength = 16
+      else if (reply[3] === 3) {
+        const length = await socketReadExactly(socket, 1, signal)
+        addressLength = length[0]
+      } else {
+        throw new Error('invalid SOCKS5 bound address type')
+      }
+      await socketReadExactly(socket, addressLength + 2, signal)
+      socket.setTimeout(0)
+      return socket
+    } catch (err) {
+      try {
+        socket?.destroy()
+      } catch {}
+      throw err
+    }
+  }
+
   async _request(urlString, extraHeaders = {}) {
     let parsed
     try {
@@ -496,6 +865,42 @@ export class DownloadJob {
     }
 
     const proxy = this.proxy
+    if (proxy.kind === 'socks5') {
+      const socket = await this._connectSocks(parsed.hostname, targetPort, signal)
+      if (parsed.protocol === 'http:') {
+        return this._plainRequest(
+          http,
+          {
+            protocol: 'http:',
+            hostname: parsed.hostname,
+            port: targetPort,
+            path: (parsed.pathname || '/') + (parsed.search || ''),
+            method: 'GET',
+            headers,
+            agent: false,
+            createConnection: () => socket,
+            signal,
+          },
+          timeoutMs,
+        )
+      }
+      const tlsSocket = await this._wrapTls(socket, parsed.hostname, signal)
+      return this._plainRequest(
+        https,
+        {
+          protocol: 'https:',
+          hostname: parsed.hostname,
+          port: targetPort,
+          path: (parsed.pathname || '/') + (parsed.search || ''),
+          method: 'GET',
+          headers,
+          agent: false,
+          createConnection: () => tlsSocket,
+          signal,
+        },
+        timeoutMs,
+      )
+    }
     if (parsed.protocol === 'http:') {
       const client = proxy.protocol === 'https:' ? https : http
       const proxyHeaders = { ...headers, Host: parsed.host }
@@ -517,39 +922,7 @@ export class DownloadJob {
 
     // HTTPS target through an HTTP(S) proxy: CONNECT then TLS inside the tunnel.
     const socket = await this._connectTunnel(parsed.hostname, targetPort, signal)
-    const tlsSocket = tls.connect({ socket, servername: parsed.hostname, ALPNProtocols: ['http/1.1'] })
-    await new Promise((resolve, reject) => {
-      let settled = false
-      const cleanup = () => {
-        tlsSocket.removeListener('secureConnect', onSecure)
-        tlsSocket.removeListener('error', onError)
-        signal?.removeEventListener('abort', onAbort)
-      }
-      const onSecure = () => {
-        if (settled) return
-        settled = true
-        cleanup()
-        resolve()
-      }
-      const onError = (err) => {
-        if (settled) return
-        settled = true
-        cleanup()
-        reject(err)
-      }
-      const onAbort = () => {
-        if (settled) return
-        settled = true
-        cleanup()
-        try {
-          tlsSocket.destroy()
-        } catch {}
-        reject(new Error('canceled'))
-      }
-      tlsSocket.once('secureConnect', onSecure)
-      tlsSocket.once('error', onError)
-      signal?.addEventListener('abort', onAbort, { once: true })
-    })
+    const tlsSocket = await this._wrapTls(socket, parsed.hostname, signal)
     return this._plainRequest(
       https,
       {
@@ -911,7 +1284,7 @@ export class DownloadJob {
       resumedFromBytes: this.resumedFromBytes,
       rangeSupported: this.rangeSupported,
       headerNames: Object.keys(this.customHeaders),
-      cookieCount: this.cookieJar.length,
+      cookieCount: this.cookieStore.count(),
       state: this.state,
       bytesReceived: this.bytesReceived,
       totalBytes: this.totalBytes,
@@ -939,11 +1312,15 @@ export class DownloadJob {
 }
 
 export class DownloadManager {
-  constructor() {
+  constructor(options = {}) {
     this.jobs = []
     this.byId = new Map()
     this.seen = new Map()
     this.sequence = 0
+    this.cookieStore =
+      options.cookieStorePath === false
+        ? new CookieStore(null)
+        : new CookieStore(options.cookieStorePath || defaultCookiePath())
   }
 
   startDownload(options = {}) {
@@ -951,6 +1328,14 @@ export class DownloadManager {
     if (!url) throw new Error('url is required')
     let destination = options.destination ? String(options.destination) : ''
     if (!destination) destination = defaultDestination(url)
+    const resolvedDestination = resolveDestination(destination)
+    const busy = this.jobs.find(
+      (item) =>
+        (item.state === 'running' || item.state === 'pending') && item.destination === resolvedDestination,
+    )
+    if (busy) {
+      throw new Error(`destination busy: ${resolvedDestination} is being written by job ${busy.id}`)
+    }
     const id = `job_${Date.now().toString(36)}_${++this.sequence}`
     const job = new DownloadJob({
       id,
@@ -963,8 +1348,9 @@ export class DownloadManager {
       requestTimeoutMs: options.requestTimeoutMs ?? options.request_timeout_ms,
       headers: options.headers,
       cookies: options.cookies,
-      proxy: options.proxy ?? options.proxyUrl ?? options.proxy_url ?? null,
+      proxy: options.proxy ?? options.proxyUrl ?? options.proxy_url,
       resume: options.resume !== false,
+      cookieStore: this.cookieStore,
     })
     this.jobs.push(job)
     this.byId.set(id, job)

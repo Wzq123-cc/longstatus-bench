@@ -145,7 +145,7 @@ test('custom headers, initial cookies and Set-Cookie across redirects', async ()
   })
   const port = await listen(server)
   const base = `http://127.0.0.1:${port}`
-  const manager = new DownloadManager()
+  const manager = new DownloadManager({ cookieStorePath: path.join(dir, 'cookies.json') })
   try {
     const authJob = manager.startDownload({
       url: `${base}/auth`,
@@ -474,9 +474,333 @@ test('HTTP proxy CONNECT tunnel works for https:// targets', async () => {
   }
 })
 
-test('invalid proxy URL is rejected at job creation', () => {
-  const manager = new DownloadManager()
-  assert.throws(() => manager.startDownload({ url: 'http://example.test/a', proxy: 'socks5://127.0.0.1:1080' }), /proxy/i)
+test('invalid proxy URL and unsupported proxy protocol are rejected', () => {
+  const manager = new DownloadManager({ cookieStorePath: false })
+  assert.throws(() => manager.startDownload({ url: 'http://example.test/a', proxy: 'socks4://127.0.0.1:1080' }), /proxy/i)
   assert.throws(() => manager.startDownload({ url: 'http://example.test/a', proxy: 'not a url' }), /proxy/i)
   manager.dispose()
+})
+
+function startSocks5(auth = null) {
+  const log = { auth: [], connects: [] }
+  const sockets = new Set()
+  const server = net.createServer((client) => {
+    sockets.add(client)
+    client.on('close', () => sockets.delete(client))
+    let buffer = Buffer.alloc(0)
+    let phase = 'greeting'
+    let upstream = null
+    const fail = () => {
+      try {
+        client.destroy()
+      } catch {}
+      try {
+        upstream?.destroy()
+      } catch {}
+    }
+    const send = (bytes) => client.write(Buffer.from(bytes))
+    const processBuffer = () => {
+      if (phase === 'greeting') {
+        if (buffer.length < 2) return
+        const count = buffer[1]
+        if (buffer.length < 2 + count) return
+        const methods = Array.from(buffer.subarray(2, 2 + count))
+        buffer = buffer.subarray(2 + count)
+        if (auth) {
+          if (!methods.includes(2)) {
+            send([5, 0xff])
+            client.end()
+            return
+          }
+          send([5, 2])
+          phase = 'auth'
+          processBuffer()
+          return
+        }
+        if (!methods.includes(0)) {
+          send([5, 0xff])
+          client.end()
+          return
+        }
+        send([5, 0])
+        phase = 'request'
+        processBuffer()
+        return
+      }
+      if (phase === 'auth') {
+        if (buffer.length < 2) return
+        const userLen = buffer[1]
+        if (buffer.length < 2 + userLen + 1) return
+        const passLen = buffer[2 + userLen]
+        if (buffer.length < 2 + userLen + 1 + passLen) return
+        const user = buffer.subarray(2, 2 + userLen).toString('utf8')
+        const pass = buffer.subarray(3 + userLen, 3 + userLen + passLen).toString('utf8')
+        buffer = buffer.subarray(3 + userLen + passLen)
+        log.auth.push({ user, pass })
+        if (user !== auth.username || pass !== auth.password) {
+          send([1, 1])
+          client.end()
+          return
+        }
+        send([1, 0])
+        phase = 'request'
+        processBuffer()
+        return
+      }
+      if (phase === 'request') {
+        if (buffer.length < 4) return
+        if (buffer[0] !== 5 || buffer[1] !== 1) {
+          fail()
+          return
+        }
+        const atyp = buffer[3]
+        let host
+        let offset = 4
+        if (atyp === 1) {
+          if (buffer.length < offset + 4 + 2) return
+          host = Array.from(buffer.subarray(offset, offset + 4)).join('.')
+          offset += 4
+        } else if (atyp === 3) {
+          if (buffer.length < 5) return
+          const len = buffer[4]
+          if (buffer.length < 5 + len + 2) return
+          host = buffer.subarray(5, 5 + len).toString('utf8')
+          offset = 5 + len
+        } else if (atyp === 4) {
+          if (buffer.length < offset + 16 + 2) return
+          const parts = []
+          for (let i = 0; i < 16; i += 2) parts.push(buffer.readUInt16BE(offset + i).toString(16))
+          host = parts.join(':')
+          offset += 16
+        } else {
+          fail()
+          return
+        }
+        const port = buffer.readUInt16BE(offset)
+        buffer = buffer.subarray(offset + 2)
+        log.connects.push({ host, port })
+        phase = 'piping'
+        client.removeListener('data', onData)
+        upstream = net.connect(port, host, () => {
+          client.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]))
+          if (buffer.length) upstream.write(buffer)
+          upstream.pipe(client)
+          client.pipe(upstream)
+        })
+        upstream.on('error', fail)
+        client.on('error', fail)
+      }
+    }
+    const onData = (chunk) => {
+      buffer = Buffer.concat([buffer, chunk])
+      processBuffer()
+    }
+    client.on('data', onData)
+    client.on('error', () => {})
+  })
+  return { server, log, sockets }
+}
+
+test('SOCKS5 proxy with username/password works for http and https targets', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'longstatus-socks-'))
+  const body = makeBody(16 * 1024, 37)
+  const httpTarget = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Length': String(body.length) })
+    res.end(body)
+  })
+  const httpsTarget = https.createServer({ key: TEST_KEY, cert: TEST_CERT }, (req, res) => {
+    res.writeHead(200, { 'Content-Length': String(body.length) })
+    res.end(body)
+  })
+  const httpPort = await listen(httpTarget)
+  const httpsPort = await listen(httpsTarget)
+  const socks = startSocks5({ username: 'sockuser', password: 'sockpass' })
+  const socksPort = await listen(socks.server)
+  const manager = new DownloadManager({ cookieStorePath: false })
+  try {
+    const httpJob = manager.startDownload({
+      url: `http://127.0.0.1:${httpPort}/plain.bin`,
+      destination: path.join(dir, 'socks-http.bin'),
+      proxy: `socks5://sockuser:sockpass@127.0.0.1:${socksPort}`,
+    })
+    const httpResult = await waitDone(manager, httpJob.id)
+    assert.equal(httpResult.snap.state, 'done', `http job failed: ${httpResult.snap.error || '?'}`)
+    assert.deepEqual(await fsp.readFile(path.join(dir, 'socks-http.bin')), body)
+    assert.equal(httpResult.snap.proxy, `socks5://127.0.0.1:${socksPort}`)
+
+    const httpsJob = manager.startDownload({
+      url: `https://127.0.0.1:${httpsPort}/secure.bin`,
+      destination: path.join(dir, 'socks-https.bin'),
+      proxy: `socks5h://sockuser:sockpass@127.0.0.1:${socksPort}`,
+    })
+    const httpsResult = await waitDone(manager, httpsJob.id)
+    assert.equal(httpsResult.snap.state, 'done', `https job failed: ${httpsResult.snap.error || '?'}`)
+    assert.deepEqual(await fsp.readFile(path.join(dir, 'socks-https.bin')), body)
+    assert.equal(httpsResult.snap.proxy, `socks5h://127.0.0.1:${socksPort}`)
+    assert.equal(socks.log.auth.length, 2)
+    assert.deepEqual(socks.log.auth[0], { user: 'sockuser', pass: 'sockpass' })
+    assert.ok(socks.log.connects.some((entry) => entry.port === httpPort))
+    assert.ok(socks.log.connects.some((entry) => entry.port === httpsPort))
+  } finally {
+    manager.dispose()
+    for (const socket of socks.sockets) socket.destroy()
+    await closeServer(socks.server)
+    await closeServer(httpTarget)
+    await closeServer(httpsTarget)
+    await fsp.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('Set-Cookie persists across jobs and manager restarts', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'longstatus-cookie-'))
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://fixture').pathname
+    if (pathname === '/set') {
+      const payload = Buffer.from('cookie set')
+      res.writeHead(200, {
+        'Content-Length': String(payload.length),
+        'Set-Cookie': 'persist=yes; Path=/; Max-Age=3600',
+      })
+      res.end(payload)
+      return
+    }
+    if (pathname === '/echo') {
+      const payload = Buffer.from(req.headers.cookie || '')
+      res.writeHead(200, { 'Content-Length': String(payload.length) })
+      res.end(payload)
+      return
+    }
+    res.writeHead(404, { 'Content-Length': '0' })
+    res.end()
+  })
+  const port = await listen(server)
+  const base = `http://127.0.0.1:${port}`
+  const storePath = path.join(dir, 'cookies.json')
+  const manager1 = new DownloadManager({ cookieStorePath: storePath })
+  let manager2 = null
+  try {
+    const setJob = manager1.startDownload({ url: `${base}/set`, destination: path.join(dir, 'set.txt') })
+    const setResult = await waitDone(manager1, setJob.id)
+    assert.equal(setResult.snap.state, 'done')
+    const stored = JSON.parse(await fsp.readFile(storePath, 'utf8'))
+    assert.ok(stored.some((cookie) => cookie.name === 'persist' && cookie.value === 'yes'))
+    manager1.dispose()
+
+    // A new manager models a fresh task or a DSH restart reading the same cookie file.
+    manager2 = new DownloadManager({ cookieStorePath: storePath })
+    const echoJob = manager2.startDownload({ url: `${base}/echo`, destination: path.join(dir, 'echo.txt') })
+    const echoResult = await waitDone(manager2, echoJob.id)
+    assert.equal(echoResult.snap.state, 'done')
+    assert.match(await fsp.readFile(path.join(dir, 'echo.txt'), 'utf8'), /persist=yes/)
+    assert.ok(echoResult.snap.cookieCount >= 1)
+  } finally {
+    manager1.dispose()
+    manager2?.dispose()
+    await closeServer(server)
+    await fsp.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a destination being written by an active job is rejected instead of overwritten', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'longstatus-busy-'))
+  const body = makeBody(256 * 1024, 43)
+  const server = http.createServer((req, res) => {
+    if (req.url === '/slow') {
+      res.writeHead(200, { 'Content-Length': String(body.length) })
+      let offset = 0
+      const timer = setInterval(() => {
+        if (res.destroyed) {
+          clearInterval(timer)
+          return
+        }
+        if (offset >= body.length) {
+          clearInterval(timer)
+          res.end()
+          return
+        }
+        res.write(body.subarray(offset, offset + 16 * 1024))
+        offset += 16 * 1024
+      }, 40)
+      req.on('close', () => clearInterval(timer))
+      return
+    }
+    const payload = Buffer.from('ok')
+    res.writeHead(200, { 'Content-Length': String(payload.length) })
+    res.end(payload)
+  })
+  const port = await listen(server)
+  const manager = new DownloadManager({ cookieStorePath: false })
+  try {
+    const destination = path.join(dir, 'shared.bin')
+    const first = manager.startDownload({ url: `http://127.0.0.1:${port}/slow`, destination })
+    assert.throws(
+      () => manager.startDownload({ url: `http://127.0.0.1:${port}/ok`, destination }),
+      /destination busy/i,
+    )
+    manager.cancelDownload(first.id)
+    const canceled = await waitDone(manager, first.id)
+    assert.equal(canceled.snap.state, 'canceled')
+    const third = manager.startDownload({ url: `http://127.0.0.1:${port}/ok`, destination })
+    const done = await waitDone(manager, third.id)
+    assert.equal(done.snap.state, 'done')
+    assert.equal(await fsp.readFile(destination, 'utf8'), 'ok')
+  } finally {
+    manager.dispose()
+    await closeServer(server)
+    await fsp.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('proxy auto mode reads env HTTP_PROXY and respects NO_PROXY', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'longstatus-envproxy-'))
+  const body = makeBody(16 * 1024, 47)
+  let targetHits = 0
+  const target = http.createServer((req, res) => {
+    targetHits += 1
+    res.writeHead(200, { 'Content-Length': String(body.length) })
+    res.end(body)
+  })
+  const targetPort = await listen(target)
+  const proxy = startProxy()
+  const proxyPort = await listen(proxy.server)
+  const envNames = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy']
+  const saved = Object.fromEntries(envNames.map((name) => [name, process.env[name]]))
+  const manager = new DownloadManager({ cookieStorePath: false })
+  try {
+    for (const name of envNames) delete process.env[name]
+    process.env.HTTP_PROXY = `http://envuser:envpass@127.0.0.1:${proxyPort}`
+    const viaEnv = manager.startDownload({
+      url: `http://127.0.0.1:${targetPort}/env.bin`,
+      destination: path.join(dir, 'env.bin'),
+      proxy: 'auto',
+    })
+    const viaEnvResult = await waitDone(manager, viaEnv.id)
+    assert.equal(viaEnvResult.snap.state, 'done')
+    assert.deepEqual(await fsp.readFile(path.join(dir, 'env.bin')), body)
+    assert.equal(viaEnvResult.snap.proxy, `http://127.0.0.1:${proxyPort}`)
+    assert.equal(proxy.log.requests.length, 1)
+    assert.equal(proxy.log.requests[0].auth, 'Basic ' + Buffer.from('envuser:envpass').toString('base64'))
+
+    process.env.NO_PROXY = '127.0.0.1'
+    const direct = manager.startDownload({
+      url: `http://127.0.0.1:${targetPort}/direct.bin`,
+      destination: path.join(dir, 'direct.bin'),
+      proxy: 'auto',
+    })
+    const directResult = await waitDone(manager, direct.id)
+    assert.equal(directResult.snap.state, 'done')
+    assert.equal(directResult.snap.proxy, null)
+    assert.equal(proxy.log.requests.length, 1) // NO_PROXY bypassed the proxy
+    assert.equal(targetHits, 2)
+  } finally {
+    manager.dispose()
+    for (const name of envNames) {
+      if (saved[name] === undefined) delete process.env[name]
+      else process.env[name] = saved[name]
+    }
+    for (const socket of proxy.sockets) socket.destroy()
+    await closeServer(proxy.server)
+    await closeServer(target)
+    await fsp.rm(dir, { recursive: true, force: true })
+  }
 })
