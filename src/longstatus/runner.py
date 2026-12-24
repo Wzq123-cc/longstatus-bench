@@ -103,9 +103,16 @@ def run_benchmark(
 
 
 def write_report(records: list[dict], out_path: str | Path) -> Path:
-    """Write an aggregate Markdown report."""
+    """Write an aggregate Markdown report.
+
+    Metrics are recomputed from the stored events/messages so that fixes to
+    the mention rules are reflected when rebuilding a report from old JSONL.
+    """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    for record in records:
+        if "events" in record and "messages" in record:
+            record["metrics"] = compute_metrics(record)
     rows = summarize(records)
 
     agents = sorted({r.get("agent", "?") for r in records})

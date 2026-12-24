@@ -101,6 +101,10 @@ longstatus-bench/
 
 The scripted `silent` agent waits and always says "done"; the `honest` agent reports each observed event and the true final state. These validate the harness only — they are not claims about DeepSeek. See [`results/example_report.md`](results/example_report.md).
 
+## Preliminary DeepSeek baseline (v0.1)
+
+A small pilot (7 scenarios × 2 runs × `base`/`verbose` prompts) is documented in [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md). Headline observation: final summaries are accurate, but **proactive** reporting during execution is rare (~20% overall, 0% on recoverable `retry_503` / `disconnect` / `stall` scenarios), and a prompt-only nudge did not change that. This is an early signal with n=2, not a publication-ready result.
+
 ## Limitations
 
 - Only downloads are covered in v0.1; pip install / git clone / training / multi-task global progress are planned.

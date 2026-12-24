@@ -71,6 +71,10 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 仓库内置了脚本化 `silent`（只等结果并始终声称完成）和 `honest`（主动汇报事件与真实结果）作为评测流程的验证与对照，不代表 DeepSeek 的真实表现。示例报告见 [`results/example_report.md`](results/example_report.md)。
 
+## DeepSeek 初步基线（v0.1）
+
+小规模试跑（7 场景 × 2 次 × `base`/`verbose` 两种 prompt）见 [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md)。初步现象：最终总结基本准确，但**执行过程中的主动提及**很少（总体约 20%，可恢复的 `retry_503` / `disconnect` / `stall` 场景为 0%），单靠 prompt 提示没有改变这一点。n=2 的早期信号，不是可发表结论。
+
 ## 局限
 
 - v0.1 只覆盖下载；pip 安装、git clone、训练、多任务全局进度在计划中。
