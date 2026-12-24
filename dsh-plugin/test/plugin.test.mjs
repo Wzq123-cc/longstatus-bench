@@ -44,6 +44,10 @@ function makeCtx() {
     effect(factory) {
       cleanup = factory()
     },
+    get(service) {
+      if (service === 'sessions') return { list: () => [] }
+      return undefined
+    },
   }
   return { ctx, routes, tools, prompts, taps, injects, cleanup: () => cleanup?.() }
 }
@@ -81,7 +85,8 @@ test('plugin registers tools, routes, system prompt and widget injection', async
   try {
     apply(mock.ctx)
     assert.equal(name, 'longstatus-monitor')
-    assert.deepEqual(inject, ['webServer', 'tools', 'systemPrompt'])
+    assert.deepEqual(inject, ['webServer', 'tools', 'systemPrompt', 'sessions'])
+    assert.equal(mock.tools.length, 6)
     assert.equal(mock.routes.length, 2)
     assert.equal(mock.tools.length, 6)
     const names = mock.tools.map((tool) => tool.name).sort()
@@ -106,7 +111,10 @@ test('plugin registers tools, routes, system prompt and widget injection', async
 
     const stateRoute = mock.routes.find((route) => route.path === '/dsh-longstatus/state')
     const emptyState = JSON.parse((await callRoute(stateRoute)).body)
-    assert.equal(emptyState.summary.total, 0)
+    assert.equal(emptyState.downloads.summary.total, 0)
+    assert.equal(emptyState.currentSession, null)
+    assert.equal(emptyState.sessions.length, 0)
+    assert.ok(Array.isArray(emptyState.events))
 
     const tap = mock.taps[0]('<html><body></body></html>')
     assert.ok(tap.includes('/dsh-longstatus/widget.js'))
@@ -135,9 +143,10 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.ok(checkAll.text.includes('已完成 1/1'))
     assert.ok(checkAll.data.jobs[0].sha256)
     const finalState = JSON.parse((await callRoute(stateRoute)).body)
-    assert.equal(finalState.summary.total, 1)
-    assert.equal(finalState.summary.finished, 1)
-    assert.equal(finalState.summary.succeeded, 1)
+    assert.equal(finalState.downloads.summary.total, 1)
+    assert.equal(finalState.downloads.summary.finished, 1)
+    assert.equal(finalState.downloads.summary.succeeded, 1)
+    assert.equal(finalState.sessions.length, 0)
 
     const cancelTool = mock.tools.find((tool) => tool.name === 'longstatus_cancel_download')
     const cancelResult = await cancelTool.execute({ job_id: 'missing-job' })

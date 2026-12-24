@@ -13,24 +13,28 @@
     "#" + ROOT_ID + " { position: fixed; right: 22px; bottom: 96px; z-index: 2147483000; }",
     ".dsh-ls-pill { display: flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 999px; border: 1px solid #111827; background: #ffffff; color: #111827; font: inherit; font-size: 12px; font-weight: 600; box-shadow: 0 8px 28px rgba(17,24,39,.16); cursor: pointer; }",
     ".dsh-ls-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; display: inline-block; flex: 0 0 auto; }",
-    ".dsh-ls-card { display: none; position: absolute; right: 0; bottom: 56px; width: 346px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 14px; box-shadow: 0 18px 50px rgba(17,24,39,.18); overflow: hidden; }",
+    ".dsh-ls-card { display: none; position: absolute; right: 0; bottom: 56px; width: 366px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 14px; box-shadow: 0 18px 50px rgba(17,24,39,.18); overflow: hidden; }",
     ".dsh-ls-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; }",
     ".dsh-ls-title { font-size: 12px; font-weight: 700; color: #111827; }",
     ".dsh-ls-actions { display: flex; gap: 6px; align-items: center; }",
     ".dsh-ls-btn { border: 1px solid #d1d5db; background: #ffffff; color: #111827; border-radius: 7px; padding: 3px 8px; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }",
     ".dsh-ls-btn:hover { border-color: #111827; }",
     ".dsh-ls-btn-icon { width: 23px; height: 23px; padding: 0; font-size: 14px; line-height: 1; }",
-    ".dsh-ls-card-body { padding: 12px; display: flex; flex-direction: column; gap: 9px; }",
+    ".dsh-ls-card-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }",
+    ".dsh-ls-project { font-size: 11px; line-height: 1.4; color: #6b7280; overflow-wrap: anywhere; }",
     ".dsh-ls-count-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }",
     ".dsh-ls-count { font-size: 26px; font-weight: 750; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }",
     ".dsh-ls-count-label { font-size: 11px; color: #6b7280; }",
     ".dsh-ls-current { font-size: 12px; line-height: 1.45; color: #111827; min-height: 18px; overflow-wrap: anywhere; }",
-    ".dsh-ls-bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }",
+    ".dsh-ls-action { font-size: 11.5px; line-height: 1.45; color: #6b7280; min-height: 16px; overflow-wrap: anywhere; }",
+    ".dsh-ls-bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; position: relative; }",
     ".dsh-ls-bar > i { display: block; height: 100%; width: 0; background: #111827; border-radius: inherit; transition: width .2s linear; }",
+    ".dsh-ls-bar.indeterminate > i { width: 35% !important; animation: dsh-ls-indeterminate 1.4s ease-in-out infinite; }",
+    "@keyframes dsh-ls-indeterminate { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }",
     ".dsh-ls-meta { font-size: 11px; line-height: 1.45; color: #6b7280; overflow-wrap: anywhere; }",
     ".dsh-ls-mini { display: flex; flex-direction: column; gap: 5px; }",
     ".dsh-ls-mini-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 7px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 7px; font-size: 11px; }",
-    ".dsh-ls-mini-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".dsh-ls-mini-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".dsh-ls-badge { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }",
     ".dsh-ls-badge.tone-info { color: #1f2937; background: #f3f4f6; border-color: #d1d5db; }",
     ".dsh-ls-badge.tone-warn { color: #92400e; background: #fffbeb; border-color: #fde68a; }",
@@ -38,13 +42,21 @@
     ".dsh-ls-badge.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
     ".dsh-ls-badge.tone-muted { color: #6b7280; background: #f9fafb; border-color: #e5e7eb; }",
     "#" + MODAL_ID + " { display: none; position: fixed; inset: 0; z-index: 2147483001; background: rgba(17,24,39,.38); align-items: center; justify-content: center; padding: 20px; }",
-    ".dsh-ls-modal-panel { width: min(960px, 94vw); height: min(820px, 88vh); background: #ffffff; border: 1px solid #d1d5db; border-radius: 16px; box-shadow: 0 24px 80px rgba(17,24,39,.28); display: flex; flex-direction: column; overflow: hidden; }",
+    ".dsh-ls-modal-panel { width: min(980px, 94vw); height: min(850px, 90vh); background: #ffffff; border: 1px solid #d1d5db; border-radius: 16px; box-shadow: 0 24px 80px rgba(17,24,39,.28); display: flex; flex-direction: column; overflow: hidden; }",
     ".dsh-ls-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-bottom: 1px solid #e5e7eb; }",
     ".dsh-ls-modal-title { font-size: 15px; font-weight: 750; color: #111827; }",
     ".dsh-ls-modal-sub { font-size: 11px; color: #6b7280; margin-top: 2px; }",
-    ".dsh-ls-modal-body { padding: 14px 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }",
+    ".dsh-ls-modal-body { padding: 14px 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 13px; }",
     ".dsh-ls-section-title { font-size: 12px; font-weight: 700; color: #111827; margin: 0 0 2px; }",
     ".dsh-ls-empty { font-size: 12px; color: #6b7280; padding: 8px 0; }",
+    ".dsh-ls-session { border: 1px solid #e5e7eb; border-radius: 11px; padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; }",
+    ".dsh-ls-session-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }",
+    ".dsh-ls-session-name { font-size: 12.5px; font-weight: 650; color: #111827; overflow-wrap: anywhere; }",
+    ".dsh-ls-session-project { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; color: #6b7280; overflow-wrap: anywhere; margin-top: 2px; }",
+    ".dsh-ls-goal { font-size: 11px; line-height: 1.45; color: #374151; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 7px; padding: 5px 7px; overflow-wrap: anywhere; }",
+    ".dsh-ls-todos { display: flex; flex-direction: column; gap: 4px; }",
+    ".dsh-ls-todo { display: flex; align-items: flex-start; gap: 7px; font-size: 11.5px; line-height: 1.45; color: #111827; }",
+    ".dsh-ls-todo-text { overflow-wrap: anywhere; }",
     ".dsh-ls-job { border: 1px solid #e5e7eb; border-radius: 11px; padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; }",
     ".dsh-ls-job-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }",
     ".dsh-ls-job-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 650; overflow-wrap: anywhere; }",
@@ -56,7 +68,7 @@
     ".dsh-ls-events { display: flex; flex-direction: column; gap: 5px; }",
     ".dsh-ls-event { display: grid; grid-template-columns: 64px 78px 1fr; gap: 8px; align-items: start; font-size: 11px; line-height: 1.45; padding: 4px 0; border-bottom: 1px solid #f3f4f6; }",
     ".dsh-ls-event-time { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #6b7280; }",
-    ".dsh-ls-event-type { font-weight: 650; color: #374151; }",
+    ".dsh-ls-event-type { font-weight: 650; color: #374151; overflow-wrap: anywhere; }",
     ".dsh-ls-event-text { color: #374151; overflow-wrap: anywhere; }",
     ".dsh-ls-event.tone-error .dsh-ls-event-type { color: #b91c1c; }",
     ".dsh-ls-event.tone-warn .dsh-ls-event-type { color: #b45309; }",
@@ -77,6 +89,19 @@
     return n + " B";
   }
 
+  function fmtDuration(ms) {
+    if (ms === null || ms === undefined) return "—";
+    var s = Math.max(0, Number(ms) / 1000);
+    if (s < 60) return s.toFixed(1) + "s";
+    var m = Math.floor(s / 60);
+    return m + "m " + Math.round(s % 60) + "s";
+  }
+
+  function fmtEta(seconds) {
+    if (seconds === null || seconds === undefined) return "—";
+    return fmtDuration(Number(seconds) * 1000);
+  }
+
   function pct(progress) {
     if (progress === null || progress === undefined) return "—";
     return Math.round(Number(progress) * 100) + "%";
@@ -92,10 +117,15 @@
     }
   }
 
+  function todoBadge(status) {
+    if (status === "completed") return { label: "已完成", tone: "ok" };
+    if (status === "in_progress") return { label: "进行中", tone: "info" };
+    return { label: "等待中", tone: "muted" };
+  }
+
   function eventTone(type) {
-    if (type === "http_error" || type === "disconnect" || type === "checksum_mismatch" || type === "final_failure") return "error";
-    if (type === "stall" || type === "retry") return "warn";
-    if (type === "success") return "ok";
+    if (type === "tool/error" || type === "error") return "error";
+    if (type === "todo" || type === "tool/done" || type === "turn/end") return "ok";
     return "info";
   }
 
@@ -114,7 +144,7 @@
     // ----- floating pill -----
     var pill = mk("button", "dsh-ls-pill");
     pill.type = "button";
-    pill.title = "打开 LongStatus 下载任务监视";
+    pill.title = "打开 LongStatus 任务监视";
     var pillDot = mk("span", "dsh-ls-dot");
     var pillText = mk("span", null, "任务监视");
     pill.appendChild(pillDot);
@@ -123,7 +153,7 @@
     // ----- compact card -----
     var card = mk("div", "dsh-ls-card");
     var head = mk("div", "dsh-ls-head");
-    head.appendChild(mk("span", "dsh-ls-title", "LongStatus 下载任务监视"));
+    head.appendChild(mk("span", "dsh-ls-title", "LongStatus 任务监视"));
     var headActions = mk("div", "dsh-ls-actions");
     var fullBtn = mk("button", "dsh-ls-btn", "全部任务");
     fullBtn.type = "button";
@@ -135,19 +165,24 @@
     head.appendChild(headActions);
 
     var cardBody = mk("div", "dsh-ls-card-body");
+    var projectLine = mk("div", "dsh-ls-project", "自动监听所有 DSH 项目");
     var countRow = mk("div", "dsh-ls-count-row");
-    var countBig = mk("span", "dsh-ls-count", "0 / 0");
-    var countLabel = mk("span", "dsh-ls-count-label", "已完成子任务");
+    var countBig = mk("span", "dsh-ls-count", "—");
+    var countLabel = mk("span", "dsh-ls-count-label", "当前状态");
     countRow.appendChild(countBig);
     countRow.appendChild(countLabel);
-    var currentLine = mk("div", "dsh-ls-current", "暂无下载任务");
+    var currentLine = mk("div", "dsh-ls-current", "暂无活动中的会话");
+    var actionLine = mk("div", "dsh-ls-action", "");
     var cardBar = mk("div", "dsh-ls-bar");
     var cardBarFill = mk("i");
     cardBar.appendChild(cardBarFill);
-    var metaLine = mk("div", "dsh-ls-meta", "让 agent 调用 longstatus_start_download 启动下载");
+    var metaLine = mk("div", "dsh-ls-meta", "自动跟踪当前会话的 turn / tool / todo 事件");
     var mini = mk("div", "dsh-ls-mini");
+
+    cardBody.appendChild(projectLine);
     cardBody.appendChild(countRow);
     cardBody.appendChild(currentLine);
+    cardBody.appendChild(actionLine);
     cardBody.appendChild(cardBar);
     cardBody.appendChild(metaLine);
     cardBody.appendChild(mini);
@@ -164,8 +199,8 @@
     var panel = mk("div", "dsh-ls-modal-panel");
     var mHead = mk("div", "dsh-ls-modal-head");
     var mTitleWrap = mk("div");
-    mTitleWrap.appendChild(mk("div", "dsh-ls-modal-title", "LongStatus 下载任务监控"));
-    mTitleWrap.appendChild(mk("div", "dsh-ls-modal-sub", "真实下载任务 · 自动重试/停滞检测/SHA-256 校验"));
+    mTitleWrap.appendChild(mk("div", "dsh-ls-modal-title", "LongStatus 全项目任务监控"));
+    mTitleWrap.appendChild(mk("div", "dsh-ls-modal-sub", "自动监听所有 DSH 会话 · 无需调用工具 · 页面刷新不影响监听"));
     var mClose = mk("button", "dsh-ls-btn dsh-ls-btn-icon", "×");
     mClose.type = "button";
     mClose.title = "关闭";
@@ -214,78 +249,199 @@
       if (event.key === "Escape" && modalOpen) closeModal();
     });
 
-    function renderMini(jobs) {
+    function renderMini(data) {
       mini.textContent = "";
-      var active = jobs.filter(function (job) { return job.state === "running" || job.state === "pending"; }).slice(0, 3);
-      if (!active.length) {
-        mini.style.display = "none";
-        return;
+      var current = data.currentSession;
+      var sessions = data.sessions || [];
+      var rows = 0;
+      if (current && current.todo && current.todo.items && current.todo.items.length) {
+        var items = current.todo.items.slice().sort(function (a, b) {
+          var order = { in_progress: 0, pending: 1, completed: 2 };
+          var ao = order[a.status] !== undefined ? order[a.status] : 3;
+          var bo = order[b.status] !== undefined ? order[b.status] : 3;
+          return ao - bo;
+        }).slice(0, 3);
+        items.forEach(function (item) {
+          var row = mk("div", "dsh-ls-mini-row");
+          row.appendChild(mk("span", "dsh-ls-mini-name", item.content));
+          var badge = todoBadge(item.status);
+          row.appendChild(mk("span", "dsh-ls-badge tone-" + badge.tone, badge.label));
+          mini.appendChild(row);
+          rows += 1;
+        });
+      } else if (sessions.length) {
+        sessions.filter(function (s) { return s.status === "running"; }).slice(0, 3).forEach(function (s) {
+          var row = mk("div", "dsh-ls-mini-row");
+          row.appendChild(mk("span", "dsh-ls-mini-name", s.label || s.title || s.project || s.id));
+          row.appendChild(mk("span", "dsh-ls-badge tone-info", "进行中"));
+          mini.appendChild(row);
+          rows += 1;
+        });
       }
-      mini.style.display = "flex";
-      active.forEach(function (job) {
-        var row = mk("div", "dsh-ls-mini-row");
-        row.appendChild(mk("span", "dsh-ls-mini-name", job.filename));
-        var right = mk("span");
-        right.style.display = "flex";
-        right.style.alignItems = "center";
-        right.style.gap = "8px";
-        right.appendChild(mk("span", null, pct(job.progress)));
-        right.appendChild(mk("span", "dsh-ls-badge tone-" + job.status.tone, job.status.label));
-        row.appendChild(right);
-        mini.appendChild(row);
-      });
+      mini.style.display = rows ? "flex" : "none";
     }
 
     function render(data) {
       lastState = data;
-      var summary = data.summary || {};
-      var jobs = data.jobs || [];
-      var total = Number(summary.total || 0);
-      var finished = Number(summary.finished || 0);
-      var running = Number(summary.running || 0);
-      var faultCount = Number(summary.faultCount || 0);
-      var current = null;
-      if (summary.currentJobId) {
-        current = jobs.filter(function (job) { return job.id === summary.currentJobId; })[0] || null;
+      var current = data.currentSession || null;
+      var sessions = data.sessions || [];
+      var activeCount = Number(data.activeSessionCount || 0);
+      var todo = current && current.todo ? current.todo : null;
+
+      pillDot.style.background = activeCount > 0 ? "#16a34a" : (current ? "#6b7280" : "#9ca3af");
+      if (current && todo && todo.total > 0) {
+        pillText.textContent = "任务监视 · " + todo.completed + "/" + todo.total;
+      } else if (current && current.status === "running") {
+        pillText.textContent = "任务监视 · 进行中";
+      } else {
+        pillText.textContent = "任务监视";
       }
 
-      pillDot.style.background = running > 0 ? "#16a34a" : (total > 0 ? "#6b7280" : "#9ca3af");
-      pillText.textContent = total > 0 ? "任务监视 · " + finished + "/" + total : "任务监视";
-
-      countBig.textContent = finished + " / " + total;
       if (current) {
-        var curSuffix = "";
-        if (current.stalled) curSuffix = "（停滞中）";
-        else if (current.retrying) curSuffix = "（重试中）";
-        currentLine.textContent = "当前：" + current.filename + " · " + pct(current.progress) + curSuffix;
-      } else if (total === 0) {
-        currentLine.textContent = "暂无下载任务";
-      } else if (running > 0) {
-        currentLine.textContent = "等待下载状态更新…";
+        var title = current.label || current.title || current.project || current.id;
+        projectLine.textContent = (current.project ? current.project + " · " : "") + title;
       } else {
-        currentLine.textContent = Number(summary.failed || 0) > 0 ? "任务结束（有失败）" : "全部下载任务完成";
+        projectLine.textContent = "自动监听所有 DSH 项目";
       }
 
-      var fill = summary.percent;
-      if (fill === null || fill === undefined) {
-        fill = current && current.progress !== null && current.progress !== undefined ? current.progress : null;
-      }
-      cardBarFill.style.width = fill === null || fill === undefined ? "0%" : (Number(fill) * 100).toFixed(1) + "%";
-      cardBarFill.style.background = total > 0 && finished >= total && !Number(summary.failed || 0) ? "#16a34a" : "#111827";
-
-      if (total === 0) {
-        metaLine.textContent = "让 agent 调用 longstatus_start_download 启动下载，进度会实时显示在这里。";
+      if (current && todo && todo.total > 0) {
+        countBig.textContent = todo.completed + " / " + todo.total;
+        countLabel.textContent = "已完成子任务";
+      } else if (current) {
+        countBig.textContent = current.status === "running" ? "进行中" : "空闲";
+        countLabel.textContent = "当前状态";
       } else {
-        var parts = ["已接收 " + fmtMB(summary.receivedBytes) + " / " + fmtMB(summary.totalBytes)];
-        if (summary.etaSeconds !== null && summary.etaSeconds !== undefined) {
-          parts.push("总预计剩余 " + Number(summary.etaSeconds).toFixed(0) + "s");
+        countBig.textContent = "—";
+        countLabel.textContent = "当前状态";
+      }
+
+      if (!current) {
+        currentLine.textContent = "暂无活动中的会话";
+        actionLine.textContent = "";
+      } else if (todo && todo.current) {
+        currentLine.textContent = "当前子任务：" + todo.current.content;
+        if (current.status === "running") {
+          actionLine.textContent = current.currentTool
+            ? "正在执行：" + current.currentTool.action + " · 已用 " + fmtDuration(current.currentTool.elapsedMs)
+            : "模型处理中…";
+        } else {
+          actionLine.textContent = "本轮已结束，子任务尚未全部完成";
         }
-        parts.push("异常 " + faultCount);
-        parts.push("点「全部任务」看详情");
-        metaLine.textContent = parts.join(" · ");
+      } else if (todo && todo.total > 0 && todo.completed === todo.total) {
+        currentLine.textContent = "全部子任务完成";
+        actionLine.textContent = current.status === "running" ? "本轮收尾中…" : "";
+      } else if (current.status === "running") {
+        currentLine.textContent = "当前：" + current.currentAction;
+        actionLine.textContent = current.currentTool
+          ? "正在执行 · 已用 " + fmtDuration(current.currentTool.elapsedMs)
+          : "模型处理中…";
+      } else {
+        currentLine.textContent = "空闲";
+        actionLine.textContent = "";
       }
-      renderMini(jobs);
+
+      cardBar.classList.remove("indeterminate");
+      if (current && todo && todo.total > 0) {
+        cardBarFill.style.width = ((Number(todo.percent) || 0) * 100).toFixed(1) + "%";
+        cardBarFill.style.background = todo.completed >= todo.total ? "#16a34a" : "#111827";
+      } else if (current && current.status === "running") {
+        cardBar.classList.add("indeterminate");
+        cardBarFill.style.width = "";
+        cardBarFill.style.background = "#111827";
+      } else {
+        cardBarFill.style.width = "0%";
+        cardBarFill.style.background = "#111827";
+      }
+
+      if (!current) {
+        metaLine.textContent = "等待 DSH 会话活动… 自动监听所有项目，无需调用任何工具。";
+      } else {
+        var parts = [];
+        var tools = current.turnTools || {};
+        parts.push("本轮完成 " + Number((tools.done || 0) + (tools.failed || 0)) + " 步" +
+          (Number(tools.running || 0) > 0 ? "（进行中 " + Number(tools.running) + "）" : ""));
+        if (current.status === "running" && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined) {
+          parts.push("本轮用时 " + fmtDuration(current.turnElapsedMs));
+        }
+        if (todo && todo.total > 0) parts.push("预计剩余 " + fmtEta(todo.etaSeconds));
+        if (activeCount > 1) parts.push("活动会话 " + activeCount);
+        metaLine.textContent = parts.join(" · ") + " · 点「全部任务」看详情";
+      }
+      renderMini(data);
       if (modalOpen) renderModal(data);
+    }
+
+    function todoRows(items) {
+      var wrap = mk("div", "dsh-ls-todos");
+      items.slice(0, 16).forEach(function (item) {
+        var row = mk("div", "dsh-ls-todo");
+        var badge = todoBadge(item.status);
+        row.appendChild(mk("span", "dsh-ls-badge tone-" + badge.tone, badge.label));
+        row.appendChild(mk("span", "dsh-ls-todo-text", item.content));
+        wrap.appendChild(row);
+      });
+      return wrap;
+    }
+
+    function sessionCard(session, isCurrent) {
+      var wrap = mk("div", "dsh-ls-session");
+      if (isCurrent) wrap.style.borderColor = "#111827";
+      var head = mk("div", "dsh-ls-session-head");
+      var left = mk("div");
+      left.appendChild(mk("div", "dsh-ls-session-name", session.label || session.title || session.project || session.id));
+      if (session.cwd) left.appendChild(mk("div", "dsh-ls-session-project", session.cwd));
+      head.appendChild(left);
+      head.appendChild(mk("span", "dsh-ls-badge tone-" + (session.status === "running" ? "info" : "muted"), session.statusLabel || (session.status === "running" ? "进行中" : "空闲")));
+      wrap.appendChild(head);
+
+      if (session.goal) wrap.appendChild(mk("div", "dsh-ls-goal", "目标：" + session.goal));
+
+      var todo = session.todo || {};
+      var bar = mk("div", "dsh-ls-bar");
+      var fill = mk("i");
+      if (todo.total > 0) {
+        fill.style.width = ((Number(todo.percent) || 0) * 100).toFixed(1) + "%";
+        fill.style.background = todo.completed >= todo.total ? "#16a34a" : "#111827";
+      } else if (session.status === "running") {
+        bar.classList.add("indeterminate");
+        fill.style.background = "#111827";
+      } else {
+        fill.style.width = "0%";
+      }
+      bar.appendChild(fill);
+      wrap.appendChild(bar);
+
+      var meta = mk("div", "dsh-ls-meta");
+      var tools = session.turnTools || {};
+      var parts = [];
+      if (todo.total > 0) {
+        parts.push("子任务 " + todo.completed + "/" + todo.total);
+        parts.push("预计剩余 " + fmtEta(todo.etaSeconds));
+      } else {
+        parts.push("暂无 todo 计划");
+      }
+      parts.push("本轮完成 " + Number((tools.done || 0) + (tools.failed || 0)) + " 步" +
+        (Number(tools.running || 0) > 0 ? "（进行中 " + Number(tools.running) + "）" : ""));
+      if (session.turnElapsedMs !== null && session.turnElapsedMs !== undefined) parts.push("用时 " + fmtDuration(session.turnElapsedMs));
+      if (session.lastEventAt) parts.push("最近活动 " + timeOf(session.lastEventAt));
+      meta.textContent = parts.join(" · ");
+      wrap.appendChild(meta);
+
+      if (session.status === "running") {
+        var action = session.currentTool
+          ? "正在执行：" + session.currentTool.action + " · 已用 " + fmtDuration(session.currentTool.elapsedMs)
+          : "模型处理中…";
+        wrap.appendChild(mk("div", "dsh-ls-action", action));
+      } else if (todo.total > 0 && todo.completed < todo.total) {
+        wrap.appendChild(mk("div", "dsh-ls-action", "本轮已结束，计划尚未全部完成"));
+      }
+
+      if (todo.total > 0) {
+        wrap.appendChild(todoRows(todo.items || []));
+      } else {
+        wrap.appendChild(mk("div", "dsh-ls-meta", "agent 尚未使用 todo 计划；当前动作仍会被自动监视。"));
+      }
+      return wrap;
     }
 
     function jobRow(job) {
@@ -316,65 +472,69 @@
       if (job.sha256Ok === true) add("校验", "SHA-256 通过");
       else if (job.sha256Ok === false) add("校验", "SHA-256 失败");
       wrap.appendChild(meta);
-
       if (job.url) wrap.appendChild(mk("div", "dsh-ls-dest", "URL: " + job.url));
       if (job.destination) wrap.appendChild(mk("div", "dsh-ls-dest", "保存到: " + job.destination));
       if (job.alert) {
-        var alert = mk("div", "dsh-ls-alert" + (job.alert.tone === "error" ? " tone-error" : ""), job.alert.text);
-        wrap.appendChild(alert);
+        wrap.appendChild(mk("div", "dsh-ls-alert" + (job.alert.tone === "error" ? " tone-error" : ""), job.alert.text));
       }
       return wrap;
     }
 
     function renderModal(data) {
-      var summary = data.summary || {};
-      var jobs = (data.jobs || []).slice();
+      var current = data.currentSession || null;
+      var sessions = (data.sessions || []).slice();
       var events = data.events || [];
+      var downloads = data.downloads || {};
       var scroll = mBody.scrollTop;
       mBody.textContent = "";
 
+      var totals = data.totals || {};
       mBody.appendChild(mk("div", "dsh-ls-meta",
-        "已完成 " + Number(summary.finished || 0) + "/" + Number(summary.total || 0) +
-        " · 进行中 " + Number(summary.running || 0) +
-        " · 失败 " + Number(summary.failed || 0) +
-        " · 异常事件 " + Number(summary.faultCount || 0) +
-        (summary.percent !== null && summary.percent !== undefined ? " · 总字节进度 " + (Number(summary.percent) * 100).toFixed(1) + "%" : "") +
-        (summary.etaSeconds !== null && summary.etaSeconds !== undefined ? " · 总预计剩余 " + Number(summary.etaSeconds).toFixed(0) + "s" : "")
+        "会话 " + Number(totals.sessions || sessions.length) +
+        " · 进行中 " + Number(data.activeSessionCount || 0) +
+        " · 子任务 " + Number(totals.completed || 0) + "/" + Number(totals.todos || 0) +
+        " · 更新于 " + timeOf(data.updatedAt)
       ));
 
-      mBody.appendChild(mk("div", "dsh-ls-section-title", "任务（" + jobs.length + "）"));
-      if (!jobs.length) {
-        mBody.appendChild(mk("div", "dsh-ls-empty", "暂无下载任务。让 agent 调用 longstatus_start_download，或使用本插件的 longstatus_* 工具启动下载。"));
+      mBody.appendChild(mk("div", "dsh-ls-section-title", "项目 / 会话（" + sessions.length + "）"));
+      if (!sessions.length) {
+        mBody.appendChild(mk("div", "dsh-ls-empty", "还没有收到任何会话事件。插件会自动监听每个项目，无需调用工具。"));
       } else {
-        jobs.sort(function (a, b) {
+        sessions.slice(0, 12).forEach(function (session) {
+          mBody.appendChild(sessionCard(session, current && session.id === current.id));
+        });
+      }
+
+      if (downloads.jobs && downloads.jobs.length) {
+        var jobs = downloads.jobs.slice().sort(function (a, b) {
           var ar = a.state === "running" || a.state === "pending" ? 0 : 1;
           var br = b.state === "running" || b.state === "pending" ? 0 : 1;
           if (ar !== br) return ar - br;
           return (b.finishedAt || b.createdAt || 0) - (a.finishedAt || a.createdAt || 0);
         });
-        jobs.slice(0, 50).forEach(function (job) { mBody.appendChild(jobRow(job)); });
+        mBody.appendChild(mk("div", "dsh-ls-section-title", "下载任务（longstatus_* 工具，可选，共 " + jobs.length + " 个）"));
+        jobs.slice(0, 20).forEach(function (job) { mBody.appendChild(jobRow(job)); });
       }
 
       mBody.appendChild(mk("div", "dsh-ls-section-title", "事件时间线（最近 " + Math.min(events.length, 80) + " / " + events.length + " 条）"));
       if (!events.length) {
-        mBody.appendChild(mk("div", "dsh-ls-empty", "暂无事件。下载错误、重试、停滞、恢复、校验与完成都会记录在这里。"));
+        mBody.appendChild(mk("div", "dsh-ls-empty", "暂无事件。开始下一轮任务后会自动出现工具调用、计划更新和错误事件。"));
       } else {
         var wrap = mk("div", "dsh-ls-events");
         events.slice(-80).forEach(function (ev) {
-          var row = mk("div", "dsh-ls-event tone-" + eventTone(ev.type));
+          var tone = ev.tone || eventTone(ev.type);
+          var row = mk("div", "dsh-ls-event tone-" + tone);
           row.appendChild(mk("div", "dsh-ls-event-time", timeOf(ev.t)));
           row.appendChild(mk("div", "dsh-ls-event-type", String(ev.type || "")));
           row.appendChild(mk("div", "dsh-ls-event-text",
-            (ev.jobName || "") +
-            (ev.attempt != null ? " · 第 " + ev.attempt + " 次" : "") +
-            (ev.detail ? " · " + ev.detail : "")
+            (ev.sessionTitle ? "[" + ev.sessionTitle + "] " : "") + (ev.text || "")
           ));
           wrap.appendChild(row);
         });
         mBody.appendChild(wrap);
       }
 
-      mBody.appendChild(mk("div", "dsh-ls-meta", "数据来自本插件 longstatus_* 工具启动的真实下载任务；页面刷新不影响正在进行的任务。"));
+      mBody.appendChild(mk("div", "dsh-ls-meta", "自动监听所有会话的 turn / step / tool / todo 事件；无需调用任何工具。页面刷新不影响监听；DSH 重启后重新从实时会话收集。"));
       mBody.scrollTop = scroll;
     }
 
@@ -388,15 +548,15 @@
         })
         .then(function (data) {
           if (data && data.error) throw new Error(String(data.error));
-          render(data || { summary: {}, jobs: [], events: [] });
+          render(data || { sessions: [], events: [] });
         })
         .catch(function () {
           pillDot.style.background = "#dc2626";
           if (lastState === null) {
             currentLine.textContent = "未连接插件后端";
+            actionLine.textContent = "";
             metaLine.textContent = "请确认 longstatus-monitor 插件已启用（插件页）。";
           }
-          pillText.textContent = "任务监视";
         })
         .finally(function () { busy = false; });
     }

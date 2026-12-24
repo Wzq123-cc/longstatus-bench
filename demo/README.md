@@ -44,7 +44,7 @@ py scripts/live_demo.py --port 8765
 - 实时模式隐藏了通知模式/速度按钮，保留「重新开始」（`POST /api/restart`）；
 - 数据是 mock 下载的字节 + 玩具训练流程，不是真实科研实验。
 
-`dsh-plugin/` 是自包含的 DSH host 插件（v0.2.0）：注册 `longstatus_*` 真实下载工具、自带下载管理与右下角浮窗/全屏面板，不再依赖 `live_demo.py`。演示页面与插件是两条独立路径；插件用法和测试见 [`dsh-plugin/README.md`](../dsh-plugin/README.md)。
+`dsh-plugin/` 是 DSH host 插件（v0.3.0）：安装启用后自动监听所有项目/会话的 turn/tool/todo 事件并显示浮窗/全屏进度，无需调用任何特殊工具；另有可选的 `longstatus_*` 真实下载工具。不再依赖 `live_demo.py`。演示页面与插件是两条独立路径；插件用法和测试见 [`dsh-plugin/README.md`](../dsh-plugin/README.md)。
 
 ![Live mode preview](preview_live.png)
 

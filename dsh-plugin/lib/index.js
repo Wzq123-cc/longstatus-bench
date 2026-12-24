@@ -1,19 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { DownloadManager } from './downloads.js'
 import { createTools } from './tools.js'
+import { SessionMonitor } from './monitor.js'
 
 const name = 'longstatus-monitor'
-const inject = ['webServer', 'tools', 'systemPrompt']
+const inject = ['webServer', 'tools', 'systemPrompt', 'sessions']
 
 const WIDGET_JS = readFileSync(new URL('./widget.js', import.meta.url), 'utf8')
 const WIDGET_PATH = '/dsh-longstatus/widget.js'
 const STATE_PATH = '/dsh-longstatus/state'
 
-const SYSTEM_PROMPT = `LongStatus 下载任务监视：
+const SYSTEM_PROMPT = `LongStatus 任务监视：
+- 插件会自动监听所有 DSH 会话的 turn/step/tool/todo 事件，右下角「任务监视」无需任何额外工具调用就会显示当前项目/会话的进度（有 todo 计划时显示已完成子任务数，没有计划时显示当前工具动作）。
+- 不要专门为了刷新监视器而调用 longstatus_* 工具；正常完成用户任务即可。
 - 只要任务涉及下载文件（数据集、模型、压缩包、日志等），优先调用 longstatus_start_download 启动后台下载（可并行启动多个），不要用 shell 的 curl/wget 长时间阻塞。
-- 用 longstatus_check_all / longstatus_check_download 查看进度；用 longstatus_wait_download / longstatus_wait_any 等待新事件或完成，避免紧凑轮询。
-- 用户能在 DSH 右下角「任务监视」浮窗看到实时进度（已完成/总数、当前任务、预计剩余、异常）。
-- 如果工具返回的 newEvents 包含 http_error、retry、stall、disconnect、checksum_mismatch、final_failure，或 needsUserUpdate 为 true，必须主动向用户说明（发生了什么、当前进度、预计剩余），不要等用户询问。
+- 下载时用 longstatus_check_all / longstatus_check_download 查看进度；用 longstatus_wait_download / longstatus_wait_any 等待新事件或完成，避免紧凑轮询。
+- 如果下载工具返回的 newEvents 包含 http_error、retry、stall、disconnect、checksum_mismatch、final_failure，或 needsUserUpdate 为 true，必须主动向用户说明（发生了什么、当前进度、预计剩余），不要等用户询问。
 - 下载完成后向用户报告文件路径、大小与校验结果；下载过程中若用户询问进度，先调用 longstatus_check_all 再回答，不要凭空猜测。`
 
 function sendJson(res, code, obj) {
@@ -29,7 +31,15 @@ function sendJson(res, code, obj) {
 
 function apply(ctx) {
   const manager = new DownloadManager()
+  const monitor = new SessionMonitor()
   const disposers = []
+
+  try {
+    const disposeMonitor = monitor.attach(ctx)
+    if (typeof disposeMonitor === 'function') disposers.push(disposeMonitor)
+  } catch (err) {
+    console.error('[longstatus-monitor] session monitor attach failed:', err)
+  }
 
   disposers.push(
     ctx.webServer.register({
@@ -51,7 +61,9 @@ function apply(ctx) {
       path: STATE_PATH,
       handler: (req, res) => {
         try {
-          sendJson(res, 200, manager.publicState())
+          const state = monitor.publicState()
+          state.downloads = manager.publicState()
+          sendJson(res, 200, state)
         } catch (err) {
           sendJson(res, 500, { error: 'state unavailable', detail: String((err && err.message) || err) })
         }

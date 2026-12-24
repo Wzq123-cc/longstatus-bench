@@ -1,56 +1,60 @@
 # dsh-longstatus-monitor
 
-LongStatus 下载任务监视插件（DSH host plugin）。**自包含**：插件本身提供真实下载执行、agent 工具、状态接口和浮窗/全屏面板，不再依赖外部 `live_demo.py` 或本地服务。
+LongStatus 任务监视插件（DSH host plugin，v0.3.0）。**安装并启用后自动生效**：插件监听 DSH 中**每个项目/会话**的会话事件（turn、step、工具调用、todo 计划、错误），自动生成任务进度并显示在右下角浮窗和全屏面板里——**不需要对 agent 说“用 longstatus”，也不需要调用任何特殊工具**。
 
-- **agent 工具**：`longstatus_start_download`、`longstatus_check_download`、`longstatus_wait_download`、`longstatus_check_all`、`longstatus_wait_any`、`longstatus_cancel_download`
-- **真实下载**：HTTP/HTTPS、重定向、自动重试、停滞检测、请求超时、可选 SHA-256 校验、取消；逐文件字节进度、速度、预计剩余、尝试次数
-- **界面**：右下角「任务监视」浮窗；点开是当前下载摘要（已完成 x/y、当前任务进度、总预计剩余、异常数、进行中的小任务）；「全部任务」打开全屏面板（全部任务、事件时间线、保存路径、校验结果）
-- **主动汇报**：工具返回 `newEvents` 与 `needsUserUpdate`，系统提示词要求 agent 在出现 HTTP 错误/重试/停滞/连接中断/校验失败/最终失败时主动告诉用户
-- 工具还会引导 agent：涉及下载时优先用这些工具，而不是 shell `curl/wget` 长时间阻塞
+> 入口是自动的：插件启用后，普通对话/任务完成过程中，进度会自己更新。
+> `longstatus_*` 下载工具仍然保留，但只是可选的下载增强，不是监视器的入口。
+
+## 自动监视能显示什么
+
+- **当前项目/会话**：会话标题、工作目录/项目名、运行状态（进行中/空闲）、当前轮次与步骤
+- **todo 子任务进度**（agent 使用 `todo_write` 记录计划时）：已完成 `x/y`、当前子任务、剩余子任务、当前子任务耗时、预计剩余（按已完成子任务平均耗时估算）
+- **没有 todo 计划时**：当前正在执行的工具动作（例如 `终端：npm test`、`读取 README.md`）和已用时间、本轮已完成工具步骤数
+- **每个项目/会话都监听**：全屏面板列出所有活跃/最近会话（项目路径、状态、进度、当前动作、todo 列表）；浮窗显示当前/最近活跃会话
+- **事件时间线**：开始/结束轮次、工具调用、失败、任务计划更新等
+- **可选下载任务**：agent 调用 `longstatus_start_download` 时，全屏面板还会显示下载任务（字节进度、速度、ETA、重试、停滞、SHA-256 校验）
 
 ## 使用
 
-1. 在 DSH 图形界面安装：左侧「插件」→ 右上「添加插件」→ 输入本地目录路径：
+1. DSH 插件页「插件」→「添加插件」→ 输入本地目录：
 
    ```text
    C:\DSH\longstatus-bench\dsh-plugin
    ```
 
-   点「安装」→「立即启用」。DSH 的 desktop profile 由 Electron 管理，不能用 `dsh plugin --profile desktop add ...`（CLI 会拒绝）。
+   「安装」→「立即启用」。desktop profile 由 Electron 管理，不能用 `dsh plugin --profile desktop add ...`。
 
-2. **重启 DSH 应用**：桌面壳在启动时收集 `webserver/index-inject`，首次安装或更新 host 插件代码后需要重启（退出并重新打开 DeepSeek Harness）；不需要重装插件。
+2. **更新 host 代码后**：重启 DSH，或在插件页关闭再启用插件（HMR 重新加载 host 代码），然后刷新 DSH 页面加载新的 widget 脚本。启用后**无需任何按项目配置**。
 
-3. 让 agent 下载文件，例如：
+3. 正常使用 DSH：让 agent 做任务即可。若任务是多步骤的，agent 按常规使用 `todo_write` 记录计划，监视器会自动显示 `x/y`、当前子任务和预计剩余。
 
-   > 把 https://example.com/data.tar.gz 和 https://example.com/weights.bin 并发下载到 D:\datasets，并用 longstatus 监控进度，失败或重试时告诉我。
-
-   agent 调用 `longstatus_start_download` 启动任务、`longstatus_wait_download` / `longstatus_wait_any` 等待进度或事件；你能在右下角看到实时进度。
-
-无需启动 `live_demo.py`、不需要额外端口或外部进程。
+无需启动 `live_demo.py` 或任何外部后端，也不需要专门提示 agent 调用 `longstatus_*`。
 
 ## 当前状态
 
-- 版本 `0.2.0`：插件已在本机 `desktop` profile 以本地 link 方式安装并启用（`~/.dsh/profiles/desktop/package.json` 依赖 + `dsh.profile.bundles` + `cordis.yml` 条目）。
-- Node 测试：`cd dsh-plugin && node --test test/*.test.mjs` 覆盖下载管理（重试/停滞/校验/失败/取消/增量事件）和插件注册（工具、路由、系统提示词、注入）。
-- 浏览器 e2e：用 mock DSH 页面 + 真实本地 HTTP 服务验证过浮窗卡片、全屏面板、进度/事件/完成状态（见 `preview.png`、`preview-modal.png`）。
-- **已在真实 DSH 进程内验证 v0.2.0**：通过插件页关闭/重新启用触发 HMR 重载新 host 代码并刷新页面加载新 widget；6 个 `longstatus_*` 工具随后出现在 agent 工具列表中并被实际调用：启动 3 个 1MB 真实下载（其一首次 503 自动重试、其一停滞 0.5s 后恢复），工具返回 2/3→3/3 进度与新事件；三个文件 SHA-256 全部校验通过（`a.bin` 通过期望校验）；浮窗显示 `任务监视 · 3/3` 与「全部下载任务完成」，全屏面板列出 3 个任务、保存路径和事件时间线（http_error → retry → stall → resumed → success）。
-- 更新流程：修改 host 代码后重启 DSH，或在插件页关闭再启用插件让 HMR 重新加载 host；随后刷新 DSH 页面加载新的 widget 注入脚本。旧版代理 `live_demo.py` 的逻辑已移除。
+- 版本 `0.3.0`：自动监听 + 可选下载工具；已在本机 `desktop` profile 以本地 link 方式安装并启用。
+- **已在真实 DSH 进程内验证自动模式**：通过插件页/HMR 重载并刷新页面后，没有调用任何 `longstatus_*` 工具，插件自动捕获了当前会话的标题、`C:\DSH` 工作目录、正在执行的 `ops_bash` 工具调用；在本轮 `todo_write` 后，状态接口和浮窗自动显示 `2/4`、当前子任务、当前工具动作与耗时；全屏面板在 mock + 浏览器 e2e 中验证了多项目/会话（2 个不同项目、4/4 完成与事件时间线）。
+- Node 测试：`cd dsh-plugin && node --test test/*.test.mjs`（6 项）：下载管理、插件注册、自动 session 监视、工具动作描述、多项目种子/选择。
+- 浏览器 e2e（mock DSH 页面 + 真实本地服务）验证了浮窗卡片、全屏面板、todo 进度、无计划时的当前动作和完成状态，无页面 JS 错误；截图见 `preview.png`、`preview-modal.png`。
 
 ## 已知限制 / 后续
 
-- 任务状态保存在 DSH host 内存：**页面刷新不影响任务**，但 DSH 进程重启会终止进行中的下载（已完成历史也不持久化）；后续可加历史持久化、断点续传。
-- 插件按 host 全局共享任务列表（所有会话可见）；后续可按 session 过滤。
-- 只支持简单 GET 下载；不支持自定义 headers/cookies/代理/鉴权；默认保存到 `~/.dsh/longstatus/downloads/<文件名>`。
-- ETA 按当前速率估算；速率未知/停滞时显示「—/等待恢复」。
-- 没有发布到 DSH 插件市场；界面只有中文；未做 Windows 以外平台的实机验证。
+- 进度粒度为“工具步骤 + todo 子任务”；如果 agent 没有使用 todo 计划，只能显示当前工具动作和已完成步骤数，无法给出准确的“剩余几个子任务”。预计剩余只在有已完成子任务耗时时估算。
+- 监视的是 DSH 会话事件，不解析终端子进程内部输出；一个长时间运行的 shell 命令会显示为“正在执行：终端：… · 已用 Ns”，直到工具返回。
+- 状态与事件历史保存在 host 内存：页面刷新不影响监听；**DSH 进程重启后事件历史/计时会清空**（标题与 todo 集合会尽量从会话投影恢复，但需要新事件进入进行中状态）。空事件时浮窗显示等待。
+- 监视当前 profile 内的所有会话（包括子代理会话）；没有按项目/会话过滤或暂停开关。
+- 可选下载工具目前只支持简单 HTTP(S) GET，不支持自定义 headers/cookies/代理/断点续传；下载任务也在内存中，DSH 重启会终止。
+- 界面为中文；未在 Windows 以外平台实机验证；未发布到插件市场。
 
 ## 文件
 
-- `lib/downloads.js`：下载管理（DownloadJob / DownloadManager）
-- `lib/tools.js`：6 个 agent 工具与文本输出
-- `lib/index.js`：插件入口：路由、工具/系统提示词注册、widget 注入
+- `lib/monitor.js`：自动会话监视（SessionMonitor / describeToolCall）
+- `lib/downloads.js`：可选下载管理（DownloadJob / DownloadManager）
+- `lib/tools.js`：6 个 `longstatus_*` 下载工具
+- `lib/index.js`：插件入口：路由、工具/系统提示词注册、监听器、widget 注入
 - `lib/widget.js`：原生 JS 浮窗 + 全屏面板（无构建步骤）
-- `test/downloads.test.mjs`、`test/plugin.test.mjs`：Node 测试
+- `test/monitor.test.mjs`：自动监视单元测试
+- `test/downloads.test.mjs`、`test/plugin.test.mjs`：下载与插件集成测试
 
 ## 开发测试
 
