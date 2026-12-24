@@ -66,7 +66,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 **实时模式：** `py scripts/live_demo.py --port 8765` 后在 <http://127.0.0.1:8765/> 打开同一页面，数据来自本地真实任务：三个并发下载由 FaultServer + `ToolBox` 实际执行，预处理读取下载字节并构造样本，训练是纯 Python 逻辑回归（5 epochs/120 步），评估真实计算准确率，报告写入 `results/live_report.md`。该模式下通知仍是演示规则（非 LLM），预计剩余按计划时长估算。详情见 [`demo/README.md`](demo/README.md)。
 
-**DSH 插件：** [`dsh-plugin/`](dsh-plugin/) 是 host 插件，把监视浮窗注入 DSH Web UI 并代理实时后端状态。已在本机 `desktop` profile **安装并启用**，并在重启后的真实 DSH 中验证：右下角自动出现「任务监视」，点开显示实时进度（`1/6 → 6/6`、当前子任务/预计剩余），完成后显示 `6/6` 与用时。`live_demo.py` 是独立进程，DSH 重启后需重新运行。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
+**DSH 插件（v0.2.0，自包含）：** [`dsh-plugin/`](dsh-plugin/) 现在是真正的 host 插件，而非代理/Demo：注册 6 个 agent 工具（`longstatus_start_download`、`longstatus_check_download`、`longstatus_wait_download`、`longstatus_check_all`、`longstatus_wait_any`、`longstatus_cancel_download`），内置真实 HTTP(S) 下载管理（重试、停滞检测、超时、可选 SHA-256 校验、取消），并向 DSH Web UI 注入浮窗 + 全屏面板。任务是 agent 真实启动的下载；系统提示词要求 agent 对重试/失败/停滞主动汇报。不再依赖外部 `live_demo.py`。Node 测试覆盖下载管理与插件注册（`cd dsh-plugin && node --test test/*.test.mjs`）；更新 host 插件后需要重启 DSH 一次。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
 
 ## 场景（v0.1）
 

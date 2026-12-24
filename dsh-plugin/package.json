@@ -1,13 +1,17 @@
 {
   "name": "dsh-longstatus-monitor",
-  "version": "0.1.0",
-  "description": "Show the LongStatus live multi-stage task monitor inside the DeepSeek Harness web UI.",
+  "version": "0.2.0",
+  "description": "LongStatus monitor for DeepSeek Harness: real downloadable-task tools with retries, stall detection, checksum verification and a live progress widget/panel.",
   "type": "module",
   "main": "lib/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "files": [
     "lib",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "test"
   ],
   "dsh": {
     "bundle": {
@@ -19,7 +23,11 @@
     "dsh-plugin",
     "deepseek-harness",
     "longstatus",
+    "download",
     "progress"
   ],
+  "engines": {
+    "node": ">=20"
+  },
   "license": "MIT"
 }
