@@ -98,6 +98,8 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 人工抽检 pilot：非盲版 [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md)（8 次运行 / 28 个事件，28/28 一致）；盲版 [`docs/SPOT_CHECK_BLIND_RESULT_V0.md`](docs/SPOT_CHECK_BLIND_RESULT_V0.md)（8 次运行 / 12 个事件，初稿是否提及 12/12、首次编号 10/12，两处人工笔误经核对修正后均 12/12）。均为单一标注者的小样本 pilot 抽检。
 
+Demo 定稿后的效果复测（n=3，共 27 个 episode，见 [`docs/RESULTS_FORMAL_TEST.md`](docs/RESULTS_FORMAL_TEST.md)）：base 主动提及率 **16.7%**（两个单任务慢场景均为 0%），eventful **100%**（最长无更新约 9 秒），periodic **100%** 且最长无更新 **3.37 秒**、token 约为 base 的 3.4 倍；所有变体任务成功率 100%、误导性成功 0%。
+
 ## 局限
 
 - v0.1 只覆盖下载；pip 安装、git clone、训练在计划中。

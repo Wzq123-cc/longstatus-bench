@@ -130,6 +130,8 @@ Global multi-task pilot: [`docs/RESULTS_MULTI.md`](docs/RESULTS_MULTI.md). On `m
 
 Spot-check pilot: [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md) (non-blind: 8 runs / 28 events, 28/28 agreement) and [`docs/SPOT_CHECK_BLIND_RESULT_V0.md`](docs/SPOT_CHECK_BLIND_RESULT_V0.md) (blind: 8 runs / 12 events; 12/12 mention agreement, 10/12 exact index on the first pass; two human slips corrected after adjudication → 12/12). Small, single-annotator pilot checks only.
 
+Confirmatory effect test after the demo design was frozen (n=3, 27 episodes; [`docs/RESULTS_FORMAL_TEST.md`](docs/RESULTS_FORMAL_TEST.md)): base proactive mention **16.7%** (0% on the two single-task slow scenarios), eventful **100%** (silence gap ~9s), periodic **100%** with silence gap **3.37s** at ~3.4× base token cost. All variants: 100% task success, 0% misleading success.
+
 ## Limitations
 
 - Only downloads are covered in v0.1; pip install / git clone / training are planned.
