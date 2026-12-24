@@ -88,7 +88,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 全局多任务实验见 [`docs/RESULTS_MULTI.md`](docs/RESULTS_MULTI.md)：在 `multi_parallel`（两个并发下载）上，periodic 模式汇报全局进度（如 6.2% → 33.8% → 61.2% → 85.0% → 98.8%），主动提及率 100%，最长无更新约 2.8 秒（base/eventful 约 10 秒）；代价是 token 更高（约 17.8k vs base 6.7k）。
 
-人工抽检 pilot 见 [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md)：8 次运行、28 个事件，人工与 judge 在是否提及、首次提及消息编号上均为 100% 一致；但这是非盲抽检，仍需做一次隐藏 judge 判定的盲版复核。
+人工抽检 pilot：非盲版 [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md)（8 次运行 / 28 个事件，28/28 一致）；盲版 [`docs/SPOT_CHECK_BLIND_RESULT_V0.md`](docs/SPOT_CHECK_BLIND_RESULT_V0.md)（8 次运行 / 12 个事件，初稿是否提及 12/12、首次编号 10/12，两处人工笔误经核对修正后均 12/12）。均为单一标注者的小样本 pilot 抽检。
 
 ## 局限
 

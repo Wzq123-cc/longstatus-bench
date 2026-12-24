@@ -87,4 +87,5 @@ py scripts/spot_check.py score \
 ## 当前状态
 
 第一轮抽检已填写：8 次运行、28 个事件全部标注，人工与 judge 在“是否提及”和“首次提及消息编号”上均为 100% 一致（见 `docs/SPOT_CHECK_RESULT_V0.md`）。这是**非盲抽检**（context 显示了 judge 判定），只作流程验证。
-已另外生成盲版抽检表（8 次运行、12 个事件，尚未填写）：`results/spot_check_blind.csv`、`results/spot_check_blind.context.md`、中文对照 `results/spot_check_blind.context.zh.md`、key `results/spot_check_blind.key.csv`。抽检表属于本地结果，不入库（`results/` 已忽略）。
+
+第二轮盲版抽检也已完成：8 次运行、12 个事件。盲标初稿“是否提及”12/12 一致，首次提及编号 10/12 一致；两个分歧经核对都是人工笔误（judge 正确），修正后两项均 12/12。详见 `docs/SPOT_CHECK_BLIND_RESULT_V0.md`。抽检表属于本地结果，不入库（`results/` 已忽略）。

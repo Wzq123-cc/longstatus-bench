@@ -120,7 +120,7 @@ Long-running and intervention pilot: [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/
 
 Global multi-task pilot: [`docs/RESULTS_MULTI.md`](docs/RESULTS_MULTI.md). On `multi_parallel` (two concurrent downloads), periodic mode reports global progress (e.g. 6.2% → 33.8% → 61.2% → 85.0% → 98.8%) with 100% proactive mention and a ~2.8 s longest silence gap, vs ~10 s for base/eventful; at a higher token cost (~17.8k vs ~6.7k for base).
 
-Spot-check pilot: [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md). A non-blind human check of 8 runs / 28 events agreed with the LLM judge 28/28 on both mention and first-message index; a blind re-check is still needed.
+Spot-check pilot: [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md) (non-blind: 8 runs / 28 events, 28/28 agreement) and [`docs/SPOT_CHECK_BLIND_RESULT_V0.md`](docs/SPOT_CHECK_BLIND_RESULT_V0.md) (blind: 8 runs / 12 events; 12/12 mention agreement, 10/12 exact index on the first pass; two human slips corrected after adjudication → 12/12). Small, single-annotator pilot checks only.
 
 ## Limitations
 
