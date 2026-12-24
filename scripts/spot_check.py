@@ -184,8 +184,18 @@ def _parse_human_index(value: str) -> tuple[bool, int | None]:
 
 
 def score_sheet(input_path: Path) -> int:
-    with input_path.open("r", encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.DictReader(fh))
+    rows = None
+    last_error = None
+    # Excel on Chinese Windows may save CSV as GBK/ANSI; accept that too.
+    for encoding in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            with input_path.open("r", encoding=encoding, newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            break
+        except UnicodeDecodeError as exc:
+            last_error = exc
+    if rows is None:
+        raise SystemExit(f"could not decode {input_path}: {last_error}")
     labeled = []
     invalid = []
     for row in rows:
