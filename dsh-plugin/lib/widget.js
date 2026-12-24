@@ -3,6 +3,7 @@
   window.__dshLongStatusWidget = true;
 
   var STATE_URL = window.__DSH_LONGSTATUS_STATE_URL || "/dsh-longstatus/state";
+  var SETTINGS_URL = window.__DSH_LONGSTATUS_SETTINGS_URL || "/dsh-longstatus/settings";
   var ROOT_ID = "dsh-longstatus-root";
   var STYLE_ID = "dsh-longstatus-style";
   var MODAL_ID = "dsh-longstatus-modal";
@@ -35,6 +36,9 @@
     ".dsh-ls-bar.indeterminate > i { width: 35% !important; animation: dsh-ls-indeterminate 1.4s ease-in-out infinite; }",
     "@keyframes dsh-ls-indeterminate { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }",
     ".dsh-ls-meta { font-size: 11px; line-height: 1.45; color: #6b7280; overflow-wrap: anywhere; }",
+    ".dsh-ls-force-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 1px; padding-top: 7px; border-top: 1px solid #f1f5f9; font-size: 11px; color: #374151; }",
+    ".dsh-ls-force-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".dsh-ls-toggle-on { background: #111827 !important; color: #ffffff !important; border-color: #111827 !important; }",
     ".dsh-ls-mini { display: flex; flex-direction: column; gap: 5px; }",
     ".dsh-ls-mini-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 7px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 7px; font-size: 11px; }",
     ".dsh-ls-mini-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
@@ -200,6 +204,12 @@
     var cardBarFill = mk("i");
     cardBar.appendChild(cardBarFill);
     var metaLine = mk("div", "dsh-ls-meta", "自动跟踪当前会话的 turn / tool / todo 事件");
+    var forceRow = mk("div", "dsh-ls-force-row");
+    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制先写 todo 计划（未写时拦截工具）"));
+    var forceBtn = mk("button", "dsh-ls-btn", "关");
+    forceBtn.type = "button";
+    forceBtn.title = "开启后：没有 todo 计划时，非 todo_write 工具调用会被拒绝；简单问题可关闭";
+    forceRow.appendChild(forceBtn);
     var mini = mk("div", "dsh-ls-mini");
 
     cardBody.appendChild(projectLine);
@@ -209,6 +219,7 @@
     cardBody.appendChild(alertLine);
     cardBody.appendChild(cardBar);
     cardBody.appendChild(metaLine);
+    cardBody.appendChild(forceRow);
     cardBody.appendChild(mini);
     card.appendChild(head);
     card.appendChild(cardBody);
@@ -228,16 +239,23 @@
     var mTitleWrap = mk("div");
     mTitleWrap.appendChild(mk("div", "dsh-ls-modal-title", "LongStatus 全项目任务监控"));
     mTitleWrap.appendChild(mk("div", "dsh-ls-modal-sub", "自动监听所有 DSH 会话 · 无需调用工具 · 页面刷新不影响监听"));
+    var mForce = mk("button", "dsh-ls-btn", "强制 todo：关");
+    mForce.type = "button";
+    mForce.title = "强制先写 todo 计划开关";
     var mClose = mk("button", "dsh-ls-btn dsh-ls-btn-icon", "×");
     mClose.type = "button";
     mClose.title = "关闭";
     mHead.appendChild(mTitleWrap);
+    mHead.appendChild(mForce);
     mHead.appendChild(mClose);
     var mBody = mk("div", "dsh-ls-modal-body");
     panel.appendChild(mHead);
     panel.appendChild(mBody);
     modal.appendChild(panel);
     document.body.appendChild(modal);
+
+    forceBtn.onclick = function () { toggleRequireTodo(); };
+    mForce.onclick = function () { toggleRequireTodo(); };
 
     var lastState = null;
     var modalOpen = false;
@@ -344,6 +362,12 @@
 
     function render(data) {
       lastState = data;
+      var settings = data.settings || {};
+      var forceOn = settings.requireTodoBeforeTools === true;
+      forceBtn.textContent = forceOn ? "开" : "关";
+      forceBtn.className = forceOn ? "dsh-ls-btn dsh-ls-toggle-on" : "dsh-ls-btn";
+      mForce.textContent = "强制 todo：" + (forceOn ? "开" : "关");
+      mForce.className = forceOn ? "dsh-ls-btn dsh-ls-toggle-on" : "dsh-ls-btn";
       var current = data.currentSession || null;
       var sessions = data.sessions || [];
       var alerts = data.alerts || [];
@@ -650,6 +674,33 @@
 
       mBody.appendChild(mk("div", "dsh-ls-meta", "自动监听所有会话的 turn / step / tool / todo 事件；无需调用任何工具。页面刷新不影响监听；DSH 重启后重新从实时会话收集。"));
       mBody.scrollTop = scroll;
+    }
+
+    function setRequireTodo(next) {
+      if (busy) return;
+      busy = true;
+      fetch(SETTINGS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requireTodoBeforeTools: next }),
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (settings) {
+          if (lastState) {
+            lastState.settings = settings;
+            render(lastState);
+          }
+        })
+        .catch(function () {})
+        .finally(function () { busy = false; });
+    }
+
+    function toggleRequireTodo() {
+      var current = lastState && lastState.settings && lastState.settings.requireTodoBeforeTools === true;
+      setRequireTodo(!current);
     }
 
     function poll() {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { DownloadManager } from './downloads.js'
 import { createTools } from './tools.js'
 import { SessionMonitor } from './monitor.js'
+import { SettingsStore } from './settings.js'
 
 const name = 'longstatus-monitor'
 const inject = ['webServer', 'tools', 'systemPrompt', 'sessions']
@@ -9,6 +10,7 @@ const inject = ['webServer', 'tools', 'systemPrompt', 'sessions']
 const WIDGET_JS = readFileSync(new URL('./widget.js', import.meta.url), 'utf8')
 const WIDGET_PATH = '/dsh-longstatus/widget.js'
 const STATE_PATH = '/dsh-longstatus/state'
+const SETTINGS_PATH = '/dsh-longstatus/settings'
 
 const SYSTEM_PROMPT = `LongStatus 任务监视：
 - 插件会自动监听所有 DSH 会话的 turn/step/tool/todo 事件，右下角「任务监视」无需任何额外工具调用就会显示当前项目/会话的进度（有 todo 计划时显示真实已完成子任务数；没有 todo 时只显示已用时间和当前动作，不显示 x/y 或“已完成步骤”）。
@@ -39,6 +41,7 @@ function sendJson(res, code, obj) {
 
 function apply(ctx) {
   const manager = new DownloadManager()
+  const settings = new SettingsStore()
   const configuredStallMs = Number(process.env.DSH_LONGSTATUS_TOOL_STALL_MS)
   const monitor = new SessionMonitor({
     toolStallThresholdMs: Number.isFinite(configuredStallMs) && configuredStallMs > 0 ? configuredStallMs : 15000,
@@ -74,6 +77,7 @@ function apply(ctx) {
         try {
           const state = monitor.publicState()
           state.downloads = manager.publicState()
+          state.settings = settings.get()
           sendJson(res, 200, state)
         } catch (err) {
           sendJson(res, 500, { error: 'state unavailable', detail: String((err && err.message) || err) })
@@ -81,6 +85,77 @@ function apply(ctx) {
       },
     }),
   )
+
+  disposers.push(
+    ctx.webServer.register({
+      kind: 'exact',
+      path: SETTINGS_PATH,
+      handler: (req, res) => {
+        if (req.method === 'GET') {
+          sendJson(res, 200, settings.get())
+          return
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'method not allowed' })
+          return
+        }
+        let body = ''
+        req.on('data', (chunk) => {
+          body += chunk
+          if (body.length > 16384) body = ''
+        })
+        req.on('end', () => {
+          if (!body) {
+            sendJson(res, 400, { error: 'invalid settings body' })
+            return
+          }
+          try {
+            const parsed = JSON.parse(body)
+            sendJson(res, 200, settings.update(parsed))
+          } catch (err) {
+            sendJson(res, 400, { error: 'invalid settings', detail: String((err && err.message) || err) })
+          }
+        })
+        req.on('error', () => {
+          try {
+            sendJson(res, 400, { error: 'settings read failed' })
+          } catch {}
+        })
+      },
+    }),
+  )
+
+  if (ctx.tools && typeof ctx.tools.guard === 'function') {
+    try {
+      const agents = typeof ctx.get === 'function' ? ctx.get('agents') : null
+      const isRootAgent = (agent) => {
+        if (!agents || typeof agents.roots !== 'function' || !agent) return true
+        try {
+          const roots = agents.roots()
+          if (Array.isArray(roots) && roots.length > 0) {
+            return roots.some(
+              (root) => root === agent || (root && agent.id && root.id && root.id === agent.id),
+            )
+          }
+        } catch {}
+        return true
+      }
+      const disposer = ctx.tools.guard((exec) => {
+        if (!settings.get().requireTodoBeforeTools) return undefined
+        if (!exec || !exec.agent) return undefined
+        if (exec.name === 'todo_write') return undefined
+        if (!isRootAgent(exec.agent)) return undefined
+        const sessionId = exec.agent.session && exec.agent.session.id
+        if (!sessionId) return undefined
+        const hasPlan = monitor.hasTodoPlan(sessionId)
+        if (hasPlan !== false) return undefined
+        return '强制先写 todo 计划已开启：请先调用 todo_write 写下 3–7 项具体计划，再重新调用刚才的工具。'
+      })
+      if (typeof disposer === 'function') disposers.push(disposer)
+    } catch (err) {
+      console.error('[longstatus-monitor] todo plan guard registration failed:', err)
+    }
+  }
 
   if (ctx.tools && typeof ctx.tools.register === 'function') {
     for (const tool of createTools(manager)) {
@@ -98,7 +173,12 @@ function apply(ctx) {
       const disposer = ctx.systemPrompt.section({
         name: 'longstatus-monitor',
         order: 10,
-        text: () => SYSTEM_PROMPT,
+        text: () =>
+          `${SYSTEM_PROMPT}\n- 当前“强制先写 todo”开关：${
+            settings.get().requireTodoBeforeTools
+              ? '已开启——未调用 todo_write 写计划时，其他工具调用会被拒绝'
+              : '已关闭——只是提示，不会拦截工具调用'
+          }。`,
       })
       if (typeof disposer === 'function') disposers.push(disposer)
     } catch (err) {

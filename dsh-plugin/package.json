@@ -1,7 +1,7 @@
 {
   "name": "dsh-longstatus-monitor",
-  "version": "0.8.0",
-  "description": "LongStatus monitor for DeepSeek Harness: automatically monitors every DSH session's turn/tool/todo progress in a live floating widget and full panel, shows real x/y only from the agent's own todo plan (never invents progress), proactively flags generic tool failures/stalls/retries, and provides optional real download tools with headers/cookies, HTTP(S)/SOCKS5 proxies, persistent cookie jar, destination locking, and HTTP Range resume.",
+  "version": "0.9.0",
+  "description": "LongStatus monitor for DeepSeek Harness: automatically monitors every DSH session's turn/tool/todo progress in a live floating widget and full panel, shows real x/y only from the agent's own todo plan (never invents progress), offers an optional persistent switch that rejects non-todo tools until the agent writes a todo plan, proactively flags generic tool failures/stalls/retries, and provides optional real download tools with headers/cookies, HTTP(S)/SOCKS5 proxies, persistent cookie jar, destination locking, and HTTP Range resume.",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {

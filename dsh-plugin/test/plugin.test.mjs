@@ -13,6 +13,9 @@ function makeCtx() {
   const prompts = []
   const taps = []
   const injects = []
+  const guards = []
+  const listeners = {}
+  const rootAgents = []
   let cleanup = null
   const ctx = {
     webServer: {
@@ -30,6 +33,10 @@ function makeCtx() {
         tools.push(tool)
         return () => {}
       },
+      guard(guard) {
+        guards.push(guard)
+        return () => {}
+      },
     },
     systemPrompt: {
       section(section) {
@@ -39,6 +46,8 @@ function makeCtx() {
     },
     on(event, cb) {
       if (event === 'webserver/index-inject') injects.push(cb)
+      if (!listeners[event]) listeners[event] = []
+      listeners[event].push(cb)
       return () => {}
     },
     effect(factory) {
@@ -46,10 +55,39 @@ function makeCtx() {
     },
     get(service) {
       if (service === 'sessions') return { list: () => [] }
+      if (service === 'agents') return { roots: () => rootAgents }
       return undefined
     },
   }
-  return { ctx, routes, tools, prompts, taps, injects, cleanup: () => cleanup?.() }
+  return { ctx, routes, tools, prompts, taps, injects, guards, listeners, rootAgents, cleanup: () => cleanup?.() }
+}
+
+function callJsonRoute(route, method, payload) {
+  return new Promise((resolve) => {
+    let onData = null
+    let onEnd = null
+    let code = 0
+    let headers = {}
+    const req = {
+      method,
+      on(event, cb) {
+        if (event === 'data') onData = cb
+        if (event === 'end') onEnd = cb
+      },
+    }
+    const res = {
+      writeHead(c, h) {
+        code = c
+        headers = h || {}
+      },
+      end(body) {
+        resolve({ code, headers, body: Buffer.isBuffer(body) ? body.toString('utf8') : String(body ?? '') })
+      },
+    }
+    route.handler(req, res)
+    if (payload !== undefined && onData) onData(Buffer.from(JSON.stringify(payload)))
+    onEnd?.()
+  })
 }
 
 function callRoute(route, url = '/') {
@@ -81,13 +119,15 @@ test('plugin registers tools, routes, system prompt and widget injection', async
   const port = fixture.address().port
   const base = `http://127.0.0.1:${port}`
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'longstatus-plugin-smoke-'))
+  const previousSettingsPath = process.env.DSH_LONGSTATUS_SETTINGS_PATH
+  process.env.DSH_LONGSTATUS_SETTINGS_PATH = path.join(dir, 'settings.json')
   const mock = makeCtx()
   try {
     apply(mock.ctx)
     assert.equal(name, 'longstatus-monitor')
     assert.deepEqual(inject, ['webServer', 'tools', 'systemPrompt', 'sessions'])
     assert.equal(mock.tools.length, 6)
-    assert.equal(mock.routes.length, 2)
+    assert.equal(mock.routes.length, 3)
     assert.equal(mock.tools.length, 6)
     const names = mock.tools.map((tool) => tool.name).sort()
     assert.deepEqual(names, [
@@ -159,7 +199,42 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     const cancelTool = mock.tools.find((tool) => tool.name === 'longstatus_cancel_download')
     const cancelResult = await cancelTool.execute({ job_id: 'missing-job' })
     assert.match(cancelResult.text, /失败/)
+
+    assert.equal(mock.guards.length, 1)
+    const settingsRoute = mock.routes.find((route) => route.path === '/dsh-longstatus/settings')
+    assert.ok(settingsRoute)
+    const initialSettings = JSON.parse((await callJsonRoute(settingsRoute, 'GET')).body)
+    assert.equal(initialSettings.requireTodoBeforeTools, false)
+    const defaultState = JSON.parse((await callRoute(stateRoute)).body)
+    assert.equal(defaultState.settings.requireTodoBeforeTools, false)
+
+    const guard = mock.guards[0]
+    const agent = { id: 'guard-agent', session: { id: 'guard-agent' } }
+    mock.rootAgents.push(agent)
+    const guardSession = { id: 'guard-agent', header: { cwd: 'C:/work/guard' } }
+    for (const cb of mock.listeners['session/event'] || []) {
+      cb(guardSession, { type: 'turn/start', time: Date.now(), data: { turn: 1 } })
+    }
+    assert.equal(guard({ name: 'ops_bash', agent }), undefined)
+    const on = await callJsonRoute(settingsRoute, 'POST', { requireTodoBeforeTools: true })
+    assert.equal(on.code, 200)
+    assert.match(guard({ name: 'ops_bash', agent }), /todo_write/)
+    assert.equal(guard({ name: 'todo_write', agent }), undefined)
+    assert.match(mock.prompts[0].text(), /已开启/)
+    for (const cb of mock.listeners['session/event'] || []) {
+      cb(guardSession, {
+        type: 'todo/write',
+        time: Date.now(),
+        data: { todos: [{ content: '验证强制计划', status: 'in_progress' }] },
+      })
+    }
+    assert.equal(guard({ name: 'ops_bash', agent }), undefined)
+    const off = await callJsonRoute(settingsRoute, 'POST', { requireTodoBeforeTools: false })
+    assert.equal(off.code, 200)
+    assert.match(mock.prompts[0].text(), /已关闭/)
   } finally {
+    if (previousSettingsPath === undefined) delete process.env.DSH_LONGSTATUS_SETTINGS_PATH
+    else process.env.DSH_LONGSTATUS_SETTINGS_PATH = previousSettingsPath
     mock.cleanup()
     await new Promise((resolve) => fixture.close(resolve))
     await fsp.rm(dir, { recursive: true, force: true })

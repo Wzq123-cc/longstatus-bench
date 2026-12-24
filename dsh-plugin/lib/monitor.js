@@ -634,6 +634,12 @@ export class SessionMonitor {
     }
   }
 
+  hasTodoPlan(sessionId) {
+    const state = this.sessions.get(sessionId)
+    if (!state) return null
+    return state.todos.length > 0
+  }
+
   publicState() {
     const now = this.now()
     try {
