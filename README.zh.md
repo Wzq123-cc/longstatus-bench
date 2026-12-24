@@ -6,6 +6,14 @@
 
 当前版本（v0.1）包含测试床、DeepSeek 基线与 n=3 效果实验、DSH 插件以及项目论文。项目计划与文献综述见 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)、[`docs/LITERATURE.md`](docs/LITERATURE.md)；DSH 同类插件对比见 [`docs/RELATED_WORK.md`](docs/RELATED_WORK.md)；项目论文（v0.1，项目报告而非同行评审论文）见 [`docs/PAPER.zh.md`](docs/PAPER.zh.md)、[DOCX](paper/LongStatus_Paper_zh.docx)、[PDF](paper/LongStatus_Paper_zh.pdf)。
 
+## 当前 DSH 实例截图
+
+以下是 `dsh-longstatus-monitor@0.9.0` 在 Windows DSH 桌面端真实运行时的截图（2026-12-24 采集），不是离线 Demo 页面：浮窗显示真实 `todo_write` 计划的 `2/4`、当前子任务和正在执行的工具；全屏面板列出全部会话/项目与最近事件时间线。
+
+<img src="dsh-plugin/screenshots/longstatus-widget.png" width="420" alt="当前 DSH 实例中的 LongStatus 浮窗：真实 todo 2/4、当前子任务、正在执行的工具，以及强制先写 todo 开关">
+
+<img src="dsh-plugin/screenshots/longstatus-panel.png" width="860" alt="当前 DSH 实例中的 LongStatus 全项目任务监控：会话列表、todo 列表和事件时间线">
+
 ## 度量什么
 
 给定一个带注入故障的下载任务，harness 记录：
@@ -66,8 +74,6 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 ## Demo（离线 Web 演示）
 
 [`demo/index.html`](demo/index.html) 是零依赖的交互 Demo，直接用浏览器打开即可（不需要服务器和 API key）。它模拟一个**多阶段长任务**（复刻实验）：环境准备 → 下载实验数据集（内嵌 3 个并发下载：正常、HTTP 503 重试、中途停滞）→ 数据预处理 → 模型训练 → 评估验证 → 生成报告。顶部按「总任务 → 子任务」展示：**已完成子任务 x / 总数**、进行中 / 剩余几个、**当前子任务**的内部进度 / 预计剩余时间 / 当前 Agent 动作；左侧是 6 个子任务（下载阶段内嵌 3 个下载卡片），右侧是 `silent` / `eventful` / `periodic`（默认）三种模式下的 Agent 通知与系统事件时间线。支持 1×/2×/4× 速度和重新开始。说明见 [`demo/README.md`](demo/README.md)。
-
-![LongStatus Demo](demo/preview.png)
 
 > 这是对 benchmark 场景的离线演示模拟（下载时序与故障沿用 slow 场景，其余阶段为演示用简化流程），不是实测结果。左侧监控面板是确定性渲染（0 次 LLM 调用）；右侧通知流按所选模式模拟。
 

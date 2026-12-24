@@ -8,6 +8,14 @@ This repository provides the controlled testbed, the offline-validated evaluatio
 
 > This is an early-stage research benchmark (v0.1); the accompanying project paper is an unreviewed project report, not a peer-reviewed publication. Relations to prior work and DSH plugins are documented conservatively in `docs/LITERATURE.md` and `docs/RELATED_WORK.md`.
 
+## Screenshots: current DSH instance
+
+Real screenshots of `dsh-longstatus-monitor@0.9.0` running in DSH on Windows (captured 2026-12-24), not the offline demo page. The card shows a real `todo_write` plan (`2/4`) plus the tool executing at capture time; the full panel lists every session/project and the recent event timeline.
+
+<img src="dsh-plugin/screenshots/longstatus-widget.png" width="420" alt="LongStatus floating card in the current DSH instance: 2/4 todos, the active subtask, the executing tool, and the optional todo-first switch">
+
+<img src="dsh-plugin/screenshots/longstatus-panel.png" width="860" alt="LongStatus full project task monitor in the current DSH instance: sessions, progress, todo lists, and event timeline">
+
 ## What it measures
 
 Given a download task with injected faults, the harness records:
@@ -70,8 +78,6 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 ## Demo (offline web UI)
 
 [`demo/index.html`](demo/index.html) is a zero-dependency interactive demo you can open directly in a browser (no server, no API key). It simulates a **multi-stage long task** (replicating an experiment): environment check → dataset download (3 nested concurrent downloads: clean, HTTP 503 retry, mid-stream stall) → preprocessing → training → evaluation → report. The top card is organized around the user's suggested model: **completed subtasks x / total**, how many are running/remaining, and a **current-subtask panel** with its own progress, estimated remaining time, and the current Agent action. The left column lists the six subtasks with their nested downloads; the right column shows user-visible Agent notifications (`silent` / `eventful` / `periodic`) and a ground-truth event feed. You can switch 1×/2×/4× speed and replay; see [`demo/README.md`](demo/README.md).
-
-![LongStatus demo](demo/preview.png)
 
 > This is an illustrative offline simulation (download timings/faults follow benchmark scenarios; other stages are a simplified demo pipeline), not measured results. The dashboard (left) renders progress deterministically with zero LLM calls; the notification feed (right) is driven by the selected mode.
 

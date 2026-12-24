@@ -5,6 +5,14 @@ LongStatus 任务监视插件（DSH host plugin，v0.9.0）。**安装并启用�
 > 入口是自动的：插件启用后，普通对话/任务完成过程中，进度会自己更新。
 > `longstatus_*` 下载工具仍然保留，但只是可选的下载增强，不是监视器的入口。
 
+## 当前界面（真实 DSH 实例）
+
+以下截图来自真实运行中的 DSH 桌面端（Windows，`dsh-longstatus-monitor@0.9.0`，2026-12-24 采集），不是 mock / 离线 Demo：浮窗显示真实 todo 计划的 `2/4`、当前子任务和正在执行的工具；全屏面板列出全部会话/项目与事件时间线。
+
+![LongStatus 浮窗卡片：真实 todo 2/4、当前子任务与正在执行的工具](screenshots/longstatus-widget.png)
+
+![LongStatus 全项目任务监控：会话、todo 列表与事件时间线](screenshots/longstatus-panel.png)
+
 ## 自动监视能显示什么
 
 - **当前项目/会话**：会话标题、工作目录/项目名、运行状态（进行中/空闲）、当前轮次与步骤、本轮计时
@@ -91,7 +99,7 @@ Cookie 持久化说明：
 - **真实 DSH 计时/真实 todo 验证（v0.8.0）**：HMR 重载后 `/dsh-longstatus/state` 当前会话的 `todo.total=4, percent=0.75`，且不再有 `fallbackPlan` 字段；无 todo 时折叠浮窗只显示本轮计时（例如 `任务监视 · 14s`），有 todo 时显示 `任务监视 · 3/4 · 6:40`。
 - **浏览器 e2e 验证（v0.8.0）**：无 todo 会话中浮窗显示 `任务监视 · 9s`，卡片大数字 `—` / 标签 `暂无 todo 计划`，当前动作与已用时间正常显示；全屏面板顶部为 `暂无 todo 计划 · 本轮用时 …`，页面/面板中不出现“自动步骤”“本轮已完成步骤”或假 x/y 文本，无页面 JS 错误。
 - **强制 todo 开关验证（v0.9.0）**：真实 DSH 中先把开关设为开，清空 todo 后调用 `ops_bash` 被 `tools.guard` 拒绝并返回“强制先写 todo 计划已开启：请先调用 todo_write…”；调用 `todo_write` 写回计划后同一工具放行；最终恢复为默认关闭。浏览器 e2e 验证浮窗卡片和全屏面板开关点击切换、开启态黑底高亮、POST 持久化及恢复关闭，无页面 JS 错误；Node 测试覆盖设置默认值/持久化与 guard 的拦截/放行逻辑。
-- 浏览器 e2e（mock DSH 页面 + 真实本地服务）验证了浮窗卡片、全屏面板、todo 进度、无计划时的当前动作和完成状态，无页面 JS 错误；截图见 `preview.png`、`preview-modal.png`。
+- 浏览器 e2e（mock DSH 页面 + 真实本地服务）验证了浮窗卡片、全屏面板、todo 进度、无计划时的当前动作和完成状态，无页面 JS 错误。当前真实 DSH 实例截图见 `screenshots/longstatus-widget.png`、`screenshots/longstatus-panel.png`（旧 mock e2e 截图已移除）。
 
 ## 已知限制 / 后续
 

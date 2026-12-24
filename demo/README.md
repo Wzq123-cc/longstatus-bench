@@ -17,8 +17,6 @@ URL 参数：
 - `demo/index.html?mode=periodic`：周期播报（默认；约每 2.5 秒一次进度）
 - `demo/index.html?t=21`：直接渲染第 21 秒的静态画面（调试/截图用）
 
-![Demo preview](preview.png)
-
 ## 实时模式（真实任务）
 
 模拟模式之外，Demo 还支持接本地实时后端，进度不再由前端计时器编出来：
@@ -44,9 +42,7 @@ py scripts/live_demo.py --port 8765
 - 实时模式隐藏了通知模式/速度按钮，保留「重新开始」（`POST /api/restart`）；
 - 数据是 mock 下载的字节 + 玩具训练流程，不是真实科研实验。
 
-`dsh-plugin/` 是 DSH host 插件（v0.9.0）：安装启用后自动监听所有项目/会话的 turn/tool/todo 事件并显示浮窗/全屏进度，无需调用任何特殊工具；有真实 todo 时显示 x/y、当前子任务和 ETA，没有 todo 时不编造 x/y（只显示计时和当前动作）；系统提示要求模型先写 todo 计划，汇报按“已完成/进行中/问题与处理/结论”组织；浮窗/面板有“强制先写 todo 计划”开关（默认关，开启后未写 todo 的非 todo 工具会被拦截，子代理不受影响）；折叠浮窗常驻显示真实 x/y 或计时；非下载长任务的失败/停滞/重试会主动提示，长步骤完成有绿色提示；另有可选的 `longstatus_*` 真实下载工具（支持 headers、持久化 cookies、HTTP(S)/SOCKS5 代理、环境变量自动代理、同一目标并发保护和断点续传）。不再依赖 `live_demo.py`。演示页面与插件是两条独立路径；插件用法和测试见 [`dsh-plugin/README.md`](../dsh-plugin/README.md)。
-
-![Live mode preview](preview_live.png)
+`dsh-plugin/` 是 DSH host 插件（v0.9.0）：安装启用后自动监听所有项目/会话的 turn/tool/todo 事件并显示浮窗/全屏进度，无需调用任何特殊工具；有真实 todo 时显示 x/y、当前子任务和 ETA，没有 todo 时不编造 x/y（只显示计时和当前动作）；系统提示要求模型先写 todo 计划，汇报按“已完成/进行中/问题与处理/结论”组织；浮窗/面板有“强制先写 todo 计划”开关（默认关，开启后未写 todo 的非 todo 工具会被拦截，子代理不受影响）；折叠浮窗常驻显示真实 x/y 或计时；非下载长任务的失败/停滞/重试会主动提示，长步骤完成有绿色提示；另有可选的 `longstatus_*` 真实下载工具（支持 headers、持久化 cookies、HTTP(S)/SOCKS5 代理、环境变量自动代理、同一目标并发保护和断点续传）。不再依赖 `live_demo.py`。演示页面与插件是两条独立路径；插件用法和测试见 [`dsh-plugin/README.md`](../dsh-plugin/README.md)。真实 DSH 实例截图见 [`dsh-plugin/screenshots/longstatus-widget.png`](../dsh-plugin/screenshots/longstatus-widget.png) 与 [`longstatus-panel.png`](../dsh-plugin/screenshots/longstatus-panel.png)。
 
 ## 页面在看什么
 
