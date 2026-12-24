@@ -66,7 +66,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 **实时模式：** `py scripts/live_demo.py --port 8765` 后在 <http://127.0.0.1:8765/> 打开同一页面，数据来自本地真实任务：三个并发下载由 FaultServer + `ToolBox` 实际执行，预处理读取下载字节并构造样本，训练是纯 Python 逻辑回归（5 epochs/120 步），评估真实计算准确率，报告写入 `results/live_report.md`。该模式下通知仍是演示规则（非 LLM），预计剩余按计划时长估算。详情见 [`demo/README.md`](demo/README.md)。
 
-**DSH 插件壳：** [`dsh-plugin/`](dsh-plugin/) 是 host 插件，把监视浮窗注入 DSH Web UI 并代理实时后端状态；已做独立冒烟验证，尚未安装进正在运行的 DSH 进程。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
+**DSH 插件：** [`dsh-plugin/`](dsh-plugin/) 是 host 插件，把监视浮窗注入 DSH Web UI 并代理实时后端状态。已在本机 `desktop` profile **安装并启用**，并在真实 DSH 渲染页面中手动加载验证浮窗成功；桌面壳只在启动时收集注入脚本，因此插件自动加载需要重启 DSH 一次。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
 
 ## 场景（v0.1）
 

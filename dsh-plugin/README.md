@@ -19,20 +19,23 @@
 
    完整面板地址：<http://127.0.0.1:8765/>
 
-2. 安装到 DSH profile（本地 link 方式；按你实际使用的 profile 选择 `desktop` 或 `web`）：
+2. 在 DSH 图形界面安装（推荐）：左侧「插件」→ 右上「添加插件」→ 输入本地目录路径：
 
-   ```bash
-   dsh plugin --profile desktop add link:C:\DSH\longstatus-bench\dsh-plugin
+   ```text
+   C:\DSH\longstatus-bench\dsh-plugin
    ```
 
-3. 重启/重载 DSH 后，页面右下角会出现「任务监视」按钮。若没有出现，确认 profile 的 `cordis.yml` 里已包含 `dsh-longstatus-monitor`，并查看 DSH 日志。
+   点「安装」→「立即启用」。DSH 的 desktop profile 由 Electron 管理，**不能用 `dsh plugin --profile desktop add ...`**（CLI 会拒绝）。
+
+3. **重启 DSH 应用**后生效：桌面壳只在启动时收集注入脚本，因此首次安装需要重启（或退出后重新打开 DeepSeek Harness）；不需要重装插件。重启后页面右下角会出现「任务监视」按钮。若没有出现，确认 profile 的 `cordis.yml` 里已包含 `dsh-longstatus-monitor`。
 
 环境变量 `LONGSTATUS_LIVE_URL` 可以覆盖代理目标（默认 `http://127.0.0.1:8765`）。
 
 ## 状态与限制
 
-- 已完成独立冒烟验证：mock Cordis context 注册路由/注入脚本，以及在模拟 DSH 页面里由 `widget.js` 拉取真实 `live_demo.py` 状态并渲染；截图见 `preview.png`。
-- **尚未自动安装进/重启你正在使用的 DSH**（避免打断当前会话），所以真实 DSH 进程内的显示效果需要你按上面步骤安装后验证。
+- **已安装并启用**到本机 `desktop` profile：`~/.dsh/profiles/desktop/package.json` 中已加入 `link:C:/DSH/longstatus-bench/dsh-plugin`，`dsh.profile.bundles` 已选中，`cordis.yml` 已生成条目；宿主机路由 `/dsh-longstatus/widget.js`、`/dsh-longstatus/state` 均已验证返回 200。
+- 当前 DSH 进程中已通过 DevTools Console 手动加载 `/dsh-longstatus/widget.js` 验证：浮窗出现、可展开，从 `/dsh-longstatus/state` 拉到真实实时任务状态并显示 6/6 完成（截图见 `preview.png` 是独立页面版本）。
+- **自动加载仍需一次 DSH 重启**：桌面壳在启动时收集 `webserver/index-inject`，手动刷新页面不会重新收集。重启后无需任何手动操作。
 - 实时服务未启动时，浮窗会提示未连接，不影响 DSH 本身。
 
 ## 文件

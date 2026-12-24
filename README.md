@@ -70,7 +70,7 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 
 **Live mode:** `py scripts/live_demo.py --port 8765` serves the same page at <http://127.0.0.1:8765/> driven by a real local task: three real concurrent downloads from the FaultServers (via `ToolBox`), real preprocessing over the downloaded bytes, a pure-Python logistic-regression training loop, real evaluation, and a report file. Notifications stay rule-based (non-LLM) in this mode, and ETA is plan-based. See [`demo/README.md`](demo/README.md).
 
-**DSH plugin shell:** [`dsh-plugin/`](dsh-plugin/) is a host plugin that injects a floating monitor widget into the DSH web UI and proxies the live backend; smoke-tested standalone, not yet installed into the running DSH process. See [`dsh-plugin/README.md`](dsh-plugin/README.md).
+**DSH plugin:** [`dsh-plugin/`](dsh-plugin/) is a host plugin that injects a floating monitor widget into the DSH web UI and proxies the live backend. It is now **installed and enabled** in the local `desktop` profile; the widget was verified in the real DSH renderer (manually loaded for the current session). The desktop shell collects injections at startup, so the plugin's automatic load requires a DSH restart. See [`dsh-plugin/README.md`](dsh-plugin/README.md).
 
 ## Scenarios (v0.1)
 
