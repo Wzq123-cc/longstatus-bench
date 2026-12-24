@@ -66,7 +66,11 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 
 ![LongStatus demo](demo/preview.png)
 
-> This is an illustrative offline simulation (download timings/faults follow benchmark scenarios; other stages are a simplified demo pipeline), not measured results. The dashboard (left) renders progress deterministically with zero LLM calls; the notification feed (right) is driven by the selected mode. A later step can wire the same UI to real task state from tools/stage logs.
+> This is an illustrative offline simulation (download timings/faults follow benchmark scenarios; other stages are a simplified demo pipeline), not measured results. The dashboard (left) renders progress deterministically with zero LLM calls; the notification feed (right) is driven by the selected mode.
+
+**Live mode:** `py scripts/live_demo.py --port 8765` serves the same page at <http://127.0.0.1:8765/> driven by a real local task: three real concurrent downloads from the FaultServers (via `ToolBox`), real preprocessing over the downloaded bytes, a pure-Python logistic-regression training loop, real evaluation, and a report file. Notifications stay rule-based (non-LLM) in this mode, and ETA is plan-based. See [`demo/README.md`](demo/README.md).
+
+**DSH plugin shell:** [`dsh-plugin/`](dsh-plugin/) is a host plugin that injects a floating monitor widget into the DSH web UI and proxies the live backend; smoke-tested standalone, not yet installed into the running DSH process. See [`dsh-plugin/README.md`](dsh-plugin/README.md).
 
 ## Scenarios (v0.1)
 

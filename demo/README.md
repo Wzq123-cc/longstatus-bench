@@ -19,6 +19,35 @@ URL 参数：
 
 ![Demo preview](preview.png)
 
+## 实时模式（真实任务）
+
+模拟模式之外，Demo 还支持接本地实时后端，进度不再由前端计时器编出来：
+
+```bash
+py scripts/live_demo.py --port 8765
+```
+
+然后打开 <http://127.0.0.1:8765/>（会自动进入 `?live=1` 实时模式）。页面每 250ms 轮询 `/api/state`，前端只负责渲染。
+
+实时任务里真实执行的部分：
+
+- **下载阶段**：三个真实并发下载，服务端是 `longstatus` 的 FaultServer（`slow_clean` / `slow_retry_503_then_ok` / `slow_stall_then_ok`），进度/故障/重试来自真实网络与 `ToolBox` 事件；
+- **预处理**：读取下载的字节、构造 400 训练 / 100 验证样本、写文件与 manifest；
+- **训练**：纯 Python 逻辑回归，5 epochs、120 步，真实计算 loss；
+- **评估**：真实计算验证集准确率；
+- **报告**：写入 `results/live_report.md`（运行后可在本地查看）。
+
+仍是演示/近似的地方：
+
+- 右侧通知是演示规则（非 LLM）；界面显示「通知（演示规则，非 LLM）」；
+- 预计剩余时间按阶段计划时长估算；
+- 实时模式隐藏了通知模式/速度按钮，保留「重新开始」（`POST /api/restart`）；
+- 数据是 mock 下载的字节 + 玩具训练流程，不是真实科研实验。
+
+`dsh-plugin/` 里还提供了一个 DSH host 插件壳，可把监视浮窗嵌入 DSH Web UI；用法和当前验证状态见 [`dsh-plugin/README.md`](../dsh-plugin/README.md)。
+
+![Live mode preview](preview_live.png)
+
 ## 页面在看什么
 
 - **顶部总任务卡片**

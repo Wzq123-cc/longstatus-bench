@@ -21,6 +21,13 @@ secrets/
 
 # Local browser profile used for headless demo screenshots
 demo/.edge-profile/
+demo/live_*.png
+demo/widget_live_7s.png
+.live.log
+.live.err
+.live.pid
+.tmp_*
+dsh-plugin/node_modules/
 
 # IDE / OS
 .vscode/

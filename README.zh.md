@@ -62,7 +62,11 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 ![LongStatus Demo](demo/preview.png)
 
-> 这是对 benchmark 场景的离线演示模拟（下载时序与故障沿用 slow 场景，其余阶段为演示用简化流程），不是实测结果。左侧监控面板是确定性渲染（0 次 LLM 调用）；右侧通知流按所选模式模拟。下一步可以把同一套 UI 接到真实任务状态上。
+> 这是对 benchmark 场景的离线演示模拟（下载时序与故障沿用 slow 场景，其余阶段为演示用简化流程），不是实测结果。左侧监控面板是确定性渲染（0 次 LLM 调用）；右侧通知流按所选模式模拟。
+
+**实时模式：** `py scripts/live_demo.py --port 8765` 后在 <http://127.0.0.1:8765/> 打开同一页面，数据来自本地真实任务：三个并发下载由 FaultServer + `ToolBox` 实际执行，预处理读取下载字节并构造样本，训练是纯 Python 逻辑回归（5 epochs/120 步），评估真实计算准确率，报告写入 `results/live_report.md`。该模式下通知仍是演示规则（非 LLM），预计剩余按计划时长估算。详情见 [`demo/README.md`](demo/README.md)。
+
+**DSH 插件壳：** [`dsh-plugin/`](dsh-plugin/) 是 host 插件，把监视浮窗注入 DSH Web UI 并代理实时后端状态；已做独立冒烟验证，尚未安装进正在运行的 DSH 进程。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
 
 ## 场景（v0.1）
 

@@ -525,7 +525,13 @@
     eventIndex: 0,
     nextPeriodic: 2.5,
     finalSent: false,
-    chatCount: 0
+    chatCount: 0,
+    live: false,
+    liveBusy: false,
+    liveTimer: 0,
+    lastLiveT: null,
+    liveChatCount: 0,
+    liveEventCount: 0
   };
 
   const el = {
@@ -883,6 +889,140 @@
     }
   }
 
+  // ---- live mode: poll /api/state from scripts/live_demo.py ----
+  function renderLiveSnapshot(snap) {
+    el.globalCount.innerHTML = snap.finishedStages + "<small> / " + STAGES.length + "</small>";
+    el.globalTime.textContent = "用时 " + fmtTime(snap.t);
+    el.runningStat.textContent = String(snap.runningCount);
+    el.remainingStat.textContent = String(snap.remainingStages);
+    el.totalEta.textContent = fmtTime(snap.etaTotal);
+    el.faultStat.textContent = String(snap.faultCount);
+
+    const runningRow = (snap.stages || []).find((row) => row.status.code === "running");
+    if (runningRow) {
+      el.currentName.textContent = runningRow.name;
+      el.currentBadge.textContent = runningRow.status.label;
+      el.currentBadge.className = "badge tone-" + runningRow.status.tone;
+      el.currentBar.style.width = (runningRow.progress * 100).toFixed(1) + "%";
+      el.currentPct.textContent = Math.round(runningRow.progress * 100) + "%";
+      el.currentEta.textContent = fmtTime(snap.etaCurrent);
+      el.currentAction.textContent = snap.currentAction;
+    } else if (snap.done) {
+      el.currentName.textContent = "全部子任务完成";
+      el.currentBadge.textContent = "已完成";
+      el.currentBadge.className = "badge tone-ok";
+      el.currentBar.style.width = "100%";
+      el.currentPct.textContent = "100%";
+      el.currentEta.textContent = "0.0 s";
+      el.currentAction.textContent = "任务结束";
+    } else {
+      el.currentName.textContent = "准备中…";
+      el.currentBadge.textContent = "等待中";
+      el.currentBadge.className = "badge tone-muted";
+      el.currentBar.style.width = "0%";
+      el.currentPct.textContent = "0%";
+      el.currentEta.textContent = "—";
+      el.currentAction.textContent = "等待任务启动…";
+    }
+
+    for (const row of snap.stages || []) {
+      const refs = stageEls[row.id];
+      if (!refs) continue;
+      refs.status.textContent = row.status.label;
+      refs.status.className = "badge tone-" + row.status.tone;
+      refs.card.className = "stage-card " + row.status.code;
+      refs.bar.style.width = (row.progress * 100).toFixed(1) + "%";
+      refs.pct.textContent = Math.round(row.progress * 100) + "%";
+      refs.detail.textContent = row.detail;
+      const seg = segEls[row.id];
+      if (seg) {
+        seg.style.width = (row.progress * 100).toFixed(1) + "%";
+        seg.style.background = row.status.code === "done"
+          ? "#16a34a"
+          : row.status.code === "running"
+            ? "linear-gradient(90deg,#111827,#4b5563)"
+            : "#e5e7eb";
+      }
+    }
+
+    for (const row of snap.jobs || []) {
+      const refs = jobEls[row.id];
+      if (!refs) continue;
+      refs.status.textContent = row.status.label;
+      refs.status.className = "badge tone-" + row.status.tone;
+      refs.card.className = "subjob" + (row.status.tone === "warn" ? " tone-warn" : row.status.tone === "ok" ? " tone-ok" : row.status.tone === "error" ? " tone-error" : "");
+      refs.bar.style.width = (row.progress * 100).toFixed(1) + "%";
+      refs.pct.textContent = Math.round(row.progress * 100) + "%";
+      refs.bytes.textContent = fmtMB(row.received) + " / " + fmtMB(row.total) + " MB";
+      refs.speed.textContent = row.speedText;
+      refs.eta.textContent = row.etaText;
+      refs.attempt.textContent = row.attemptText;
+      if (row.alert) {
+        refs.alert.hidden = false;
+        refs.alert.className = "job-alert" + (row.alert.tone === "error" ? " tone-error" : "");
+        refs.alert.textContent = row.alert.text;
+      } else {
+        refs.alert.hidden = true;
+      }
+    }
+  }
+
+  function applyLiveState(snap) {
+    if (state.lastLiveT === null || snap.t < state.lastLiveT - 0.05) {
+      resetFeeds();
+      state.lastLiveT = null;
+      state.liveChatCount = 0;
+      state.liveEventCount = 0;
+      state.chatCount = 0;
+      ensureEmpty(el.chatFeed, "等待实时任务…");
+      ensureEmpty(el.eventFeed, "暂无事件");
+    }
+    state.lastLiveT = snap.t;
+
+    for (const ev of (snap.events || []).slice(state.liveEventCount)) {
+      addEvent(ev);
+    }
+    state.liveEventCount = (snap.events || []).length;
+
+    for (const message of (snap.chats || []).slice(state.liveChatCount)) {
+      addChat(message.text, message.t, message.kind || "fault");
+    }
+    state.liveChatCount = (snap.chats || []).length;
+
+    renderLiveSnapshot(snap);
+    el.noteStat.textContent = String((snap.chats || []).length);
+  }
+
+  function pollLive() {
+    if (!state.live || state.liveBusy) return;
+    state.liveBusy = true;
+    fetch("/api/state", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then((snap) => {
+        applyLiveState(snap);
+        el.modeHint.textContent = "实时模式：进度来自本地真实任务（真实并发下载 + 实际步骤计数），预计剩余按计划估算；右侧通知为演示规则（非 LLM）。";
+      })
+      .catch(() => {
+        el.modeHint.textContent = "无法连接实时后端（请确认 scripts/live_demo.py 正在运行）…";
+      })
+      .finally(() => {
+        state.liveBusy = false;
+      });
+  }
+
+  function restartLive() {
+    fetch("/api/restart", { method: "POST" })
+      .then(() => {
+        state.lastLiveT = null;
+      })
+      .catch(() => {
+        el.modeHint.textContent = "重启失败：无法连接实时后端…";
+      });
+  }
+
   // ---- feeds ----
   function removeEmpty(feed) {
     const empty = feed.querySelector(".feed-empty");
@@ -1083,21 +1223,37 @@
   if (initialMode && MODES[initialMode]) state.mode = initialMode;
   buildSegments();
   buildStageCards();
-  el.modeHint.textContent = MODES[state.mode].hint;
-  el.chatModePill.textContent = MODES[state.mode].label;
-  for (const btn of el.modeGroup.querySelectorAll("button")) {
-    btn.classList.toggle("active", btn.dataset.mode === state.mode);
-    btn.addEventListener("click", () => setMode(btn.dataset.mode));
-  }
-  for (const btn of el.speedGroup.querySelectorAll("button")) {
-    btn.addEventListener("click", () => setSpeed(Number(btn.dataset.speed)));
-  }
-  el.replayBtn.addEventListener("click", restart);
-  const initialT = params.get("t");
-  if (initialT !== null) {
-    setTimeout(() => seekTo(parseFloat(initialT)), 300);
+  const liveMode = params.get("live") === "1";
+  if (liveMode) {
+    state.live = true;
+    el.modeGroup.style.display = "none";
+    el.speedGroup.style.display = "none";
+    el.modeHint.textContent = "实时模式：正在连接本地实时任务…";
+    el.chatModePill.textContent = "实时任务";
+    const chatTitle = document.querySelector(".chat-panel .panel-head h2");
+    if (chatTitle) chatTitle.textContent = "通知（演示规则，非 LLM）";
+    el.replayBtn.addEventListener("click", restartLive);
+    ensureEmpty(el.chatFeed, "等待实时任务…");
+    ensureEmpty(el.eventFeed, "暂无事件");
+    pollLive();
+    state.liveTimer = setInterval(pollLive, 250);
   } else {
-    setTimeout(restart, 350);
+    el.modeHint.textContent = MODES[state.mode].hint;
+    el.chatModePill.textContent = MODES[state.mode].label;
+    for (const btn of el.modeGroup.querySelectorAll("button")) {
+      btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    }
+    for (const btn of el.speedGroup.querySelectorAll("button")) {
+      btn.addEventListener("click", () => setSpeed(Number(btn.dataset.speed)));
+    }
+    el.replayBtn.addEventListener("click", restart);
+    const initialT = params.get("t");
+    if (initialT !== null) {
+      setTimeout(() => seekTo(parseFloat(initialT)), 300);
+    } else {
+      setTimeout(restart, 350);
+    }
   }
 })();
 </script>
