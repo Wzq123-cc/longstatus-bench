@@ -66,4 +66,5 @@ py scripts/spot_check.py score --input results/spot_check.csv
 
 ## 当前状态
 
-抽检表尚未填写。建议至少标 8 条运行（约 30–60 个事件），并在正式报告中同时汇报 judge 一致率与样本量。抽检表属于本地结果，不入库（`results/` 已忽略）。
+第一轮抽检已填写：8 次运行、28 个事件全部标注，人工与 judge 在“是否提及”和“首次提及消息编号”上均为 100% 一致（见 `docs/SPOT_CHECK_RESULT_V0.md`）。
+注意这是**非盲抽检**（context 显示了 judge 判定），且只有单一标注者、样本很小；正式报告前建议再做一次隐藏 judge 判定的盲版抽检。抽检表属于本地结果，不入库（`results/` 已忽略）。
