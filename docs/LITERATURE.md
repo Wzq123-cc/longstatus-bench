@@ -3,6 +3,7 @@
 检索日期：2026-12-24
 检索工具/来源：arXiv API（标题/摘要查询）、GitHub 仓库搜索、Semantic Scholar（部分限流）、OpenAlex（受限免费额度）、直接抓取仓库 README。
 未完成/受限：网页搜索接口返回 401；DBLP 返回反爬虫页面。因此本表**不是穷尽综述**，开题前需用 Google Scholar / Connected Papers / DBLP 补查。
+DSH 插件生态中的同类工程实现（非论文）对比见 [`RELATED_WORK.md`](RELATED_WORK.md)。
 
 ## 1. 进度汇报 / 预测
 

@@ -4,9 +4,9 @@
 
 LongStatusBench is a small, reproducible benchmark for a concrete failure mode of LLM agents: while a long-running tool call (download, install, build, training) is running, the user often hears nothing — and failures, stalls, retries, and partial results are never surfaced.
 
-This repository provides the controlled testbed, the offline-validated evaluation loop, official n=3 effect-test results, a self-contained DSH plugin (auto session monitor + optional download tools), and a plugin-intervention pilot (`plugin_notify` / `ui_only` / `hybrid`). Literature review and project plan: [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md), [`docs/LITERATURE.md`](docs/LITERATURE.md). 中文说明：[`README.zh.md`](README.zh.md).
+This repository provides the controlled testbed, the offline-validated evaluation loop, official n=3 effect-test results, a self-contained DSH plugin (auto session monitor + optional download tools), and a plugin-intervention pilot (`plugin_notify` / `ui_only` / `hybrid`). Literature review and project plan: [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md), [`docs/LITERATURE.md`](docs/LITERATURE.md). Related DSH plugin comparison: [`docs/RELATED_WORK.md`](docs/RELATED_WORK.md). Project paper (Chinese, v0.1): [`docs/PAPER.zh.md`](docs/PAPER.zh.md) · [DOCX](paper/LongStatus_Paper_zh.docx) · [PDF](paper/LongStatus_Paper_zh.pdf). 中文说明：[`README.zh.md`](README.zh.md).
 
-> This is an early-stage research benchmark (v0.1), not a finished paper. Relations to prior work are documented conservatively in `docs/LITERATURE.md`.
+> This is an early-stage research benchmark (v0.1); the accompanying project paper is an unreviewed project report, not a peer-reviewed publication. Relations to prior work and DSH plugins are documented conservatively in `docs/LITERATURE.md` and `docs/RELATED_WORK.md`.
 
 ## What it measures
 
@@ -111,7 +111,8 @@ Every assistant text block is treated as user-visible; the last assistant messag
 
 ```text
 longstatus-bench/
-├── docs/                  # project plan, literature notes
+├── docs/                  # project plan, literature notes, related work, paper source
+├── paper/                 # project paper (DOCX/PDF), figures, build script
 ├── results/               # generated runs/report (example report tracked)
 ├── scripts/run_benchmark.py
 ├── scripts/spot_check.py  # human spot-check export/score for LLM judge

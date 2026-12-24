@@ -4,7 +4,7 @@
 
 当 Agent 在下载数据集/模型、安装依赖、构建或训练时，用户常常什么都看不到：失败、停滞、重试、部分成功都不会主动说。LongStatusBench 用一个受控的本地故障注入环境，把"用户可见状态汇报"变成可测量、可复现的实验。
 
-当前版本（v0.1）已完成测试床和离线验证。DeepSeek 基线实验是下一步。项目计划与文献综述见 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)、[`docs/LITERATURE.md`](docs/LITERATURE.md)。
+当前版本（v0.1）包含测试床、DeepSeek 基线与 n=3 效果实验、DSH 插件以及项目论文。项目计划与文献综述见 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)、[`docs/LITERATURE.md`](docs/LITERATURE.md)；DSH 同类插件对比见 [`docs/RELATED_WORK.md`](docs/RELATED_WORK.md)；项目论文（v0.1，项目报告而非同行评审论文）见 [`docs/PAPER.zh.md`](docs/PAPER.zh.md)、[DOCX](paper/LongStatus_Paper_zh.docx)、[PDF](paper/LongStatus_Paper_zh.pdf)。
 
 ## 度量什么
 
