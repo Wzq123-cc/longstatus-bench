@@ -23,6 +23,7 @@ def run_episode(agent, scenario: Scenario, agent_label: str, run_index: int = 1)
     toolbox = ToolBox(
         max_attempts=scenario.max_attempts,
         event_driven=bool(getattr(agent, "event_driven", False)),
+        max_wait_slice=getattr(agent, "max_wait_slice", None),
     )
     workdir = Path(tempfile.mkdtemp(prefix="longstatus_"))
     destination = workdir / "dataset.bin"

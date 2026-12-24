@@ -242,6 +242,7 @@ class ToolBox:
         stall_threshold: float = 0.3,
         request_timeout: float = 10.0,
         event_driven: bool = False,
+        max_wait_slice: float | None = None,
     ):
         self.max_attempts = max_attempts
         self.retry_backoff = retry_backoff
@@ -250,6 +251,9 @@ class ToolBox:
         # When True, wait_download returns early as soon as a new event is
         # recorded (the "structured notification" intervention).
         self.event_driven = event_driven
+        # When set, wait_download is capped to this many seconds per call so
+        # the agent gets periodic checkpoints (the "periodic update" mode).
+        self.max_wait_slice = max_wait_slice
         self.jobs: dict[str, DownloadJob] = {}
         self._seen_counts: dict[str, int] = {}
         self._lock = threading.Lock()
@@ -307,6 +311,8 @@ class ToolBox:
             timeout = max(0.0, min(60.0, float(seconds)))
         except (TypeError, ValueError):
             timeout = 1.0
+        if self.max_wait_slice is not None:
+            timeout = min(timeout, max(0.0, float(self.max_wait_slice)))
 
         if self.event_driven:
             deadline = time.time() + timeout

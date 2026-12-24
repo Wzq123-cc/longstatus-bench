@@ -164,6 +164,25 @@ class DeepSeekAdapterTests(unittest.TestCase):
             self.assertTrue(Path(destination).exists())
             self.assertEqual(sha256_file(destination), downloads.expected_sha256)
 
+    def test_periodic_mode_configuration(self):
+        agent = DeepSeekAgent(
+            api_key="test-key",
+            base_url="http://127.0.0.1:1",
+            model="deepseek-chat",
+            prompt_variant="periodic",
+        )
+        self.assertTrue(agent.event_driven)
+        self.assertEqual(agent.max_wait_slice, 2.0)
+        schemas = agent._tool_schemas()
+        wait = next(s for s in schemas if s["function"]["name"] == "wait_download")
+        self.assertIn("2 seconds", wait["function"]["description"])
+        # The global schema must not be mutated.
+        base = DeepSeekAgent(
+            api_key="test-key", base_url="http://127.0.0.1:1", prompt_variant="base"
+        )
+        base_wait = next(s for s in base._tool_schemas() if s["function"]["name"] == "wait_download")
+        self.assertNotIn("2 seconds", base_wait["function"]["description"])
+
 
 if __name__ == "__main__":
     unittest.main()

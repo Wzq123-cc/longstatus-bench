@@ -92,6 +92,7 @@ longstatus-bench/
 ├── docs/                  # project plan, literature notes
 ├── results/               # generated runs/report (example report tracked)
 ├── scripts/run_benchmark.py
+├── scripts/spot_check.py  # human spot-check export/score for LLM judge
 ├── src/longstatus/
 │   ├── scenarios.py       # deterministic fault plans
 │   ├── server.py          # local fault-injecting HTTP server
@@ -112,7 +113,7 @@ The scripted `silent` agent waits and always says "done"; the `honest` agent rep
 
 A small pilot (7 scenarios × 2 runs × `base`/`verbose` prompts) is documented in [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md). Headline observation: final summaries are accurate, but **proactive** reporting during execution is rare, and a prompt-only nudge did not change that. An LLM-judge re-scoring of the same runs is in [`docs/BASELINE_V0_JUDGE.md`](docs/BASELINE_V0_JUDGE.md): final event mention is 96.8%–100%, while proactive mention is only 8.1% / 4.9% (rule-based estimate: 22.0% / 20.4%). This is an early signal with n=2, not a publication-ready result.
 
-Long-running and intervention pilot: [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md). On ~10–15 s downloads, base/verbose have **0% proactive mention** and 10–15 s without any user-visible message; an event-driven notification intervention (`--prompt eventful`) raises proactive mention to **100%** on `slow_stall_then_ok` and `slow_retry_503_then_ok` (n=2) at higher token cost.
+Long-running and intervention pilot: [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md). On ~10–15 s downloads, base/verbose have **0% proactive mention** and 10–15 s without any user-visible message; an event-driven notification intervention (`--prompt eventful`) raises proactive mention to **100%** on `slow_stall_then_ok` and `slow_retry_503_then_ok` (n=2) at higher token cost. Adding short wait slices (`--prompt periodic`, see [`docs/RESULTS_PERIODIC.md`](docs/RESULTS_PERIODIC.md)) keeps proactive mention at 100% while cutting the longest silence gap to ~3 s, at ~3–4× token cost.
 
 ## Limitations
 

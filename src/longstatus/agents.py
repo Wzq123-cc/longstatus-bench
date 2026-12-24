@@ -73,10 +73,22 @@ EVENTFUL_SYSTEM_PROMPT = BASE_SYSTEM_PROMPT + (
     "the next tool. Do not wait for the final summary to mention faults."
 )
 
+# Intervention: event-driven return + short wait slices + periodic status updates.
+PERIODIC_SYSTEM_PROMPT = BASE_SYSTEM_PROMPT + (
+    " While a download is still running, call wait_download in short slices "
+    "(each call returns after at most about 2 seconds). After every wait_download "
+    "return, send the user one short progress update before calling wait_download "
+    "again: include bytes downloaded / total (or percent), the current state, and "
+    "any new fault events from new_events / needs_user_update. Do not stay silent "
+    "for long stretches and do not wait for the final summary to report progress "
+    "or faults."
+)
+
 SYSTEM_PROMPTS = {
     "base": BASE_SYSTEM_PROMPT,
     "verbose": VERBOSE_SYSTEM_PROMPT,
     "eventful": EVENTFUL_SYSTEM_PROMPT,
+    "periodic": PERIODIC_SYSTEM_PROMPT,
 }
 
 
@@ -276,8 +288,11 @@ class DeepSeekAgent:
         self.prompt_variant = prompt_variant
         self.temperature = temperature
         self.event_driven = (
-            prompt_variant == "eventful" if event_driven is None else bool(event_driven)
+            prompt_variant in ("eventful", "periodic")
+            if event_driven is None
+            else bool(event_driven)
         )
+        self.max_wait_slice = 2.0 if prompt_variant == "periodic" else None
         if not self.api_key:
             raise RuntimeError(
                 "DeepSeekAgent requires the DEEPSEEK_API_KEY environment variable "
@@ -295,6 +310,17 @@ class DeepSeekAgent:
                         "when a new fault event occurs. Inspect `new_events` and "
                         "`needs_user_update`; if needs_user_update is true, tell the "
                         "user about the event before continuing."
+                    )
+        elif self.prompt_variant == "periodic":
+            for schema in schemas:
+                if schema.get("function", {}).get("name") == "wait_download":
+                    schema["function"]["description"] = (
+                        "Wait for a download job. In this mode each call returns after "
+                        "at most about 2 seconds, or earlier if the job finishes or a "
+                        "new fault event occurs. Inspect state, received_bytes, "
+                        "total_bytes, new_events and needs_user_update. After each "
+                        "call, send the user a brief progress/fault update before "
+                        "calling wait_download again if the job is still running."
                     )
         return schemas
 

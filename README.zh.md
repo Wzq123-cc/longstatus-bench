@@ -73,6 +73,8 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 本地 mock 服务是确定性的（固定随机种子），可离线复现。Agent 可用工具：`start_download`、`check_download`、`wait_download`；工具调用之间 Agent 可以输出文本消息。
 
+人工抽检流程见 [`docs/SPOT_CHECK.md`](docs/SPOT_CHECK.md)（`scripts/spot_check.py` 导出抽检表与上下文，填写后可计算与 judge 的一致率）。
+
 ## 示例结果
 
 仓库内置了脚本化 `silent`（只等结果并始终声称完成）和 `honest`（主动汇报事件与真实结果）作为评测流程的验证与对照，不代表 DeepSeek 的真实表现。示例报告见 [`results/example_report.md`](results/example_report.md)。
@@ -81,7 +83,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 小规模试跑（7 场景 × 2 次 × `base`/`verbose` 两种 prompt）见 [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md)。初步现象：最终总结基本准确，但**执行过程中的主动提及**很少，单靠 prompt 提示没有改变这一点。同一批数据的 LLM judge 重评见 [`docs/BASELINE_V0_JUDGE.md`](docs/BASELINE_V0_JUDGE.md)：最终事件提及率 96.8%–100%，主动提及率仅 8.1% / 4.9%（关键词规则估计为 22.0% / 20.4%）。n=2 的早期信号，不是可发表结论。
 
-长时场景与事件驱动干预见 [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md)：约 10–15 秒的下载中，base/verbose 的主动提及率为 **0%**、最长无更新 10–15 秒；事件驱动干预（`--prompt eventful`）让 `slow_stall_then_ok` 与 `slow_retry_503_then_ok` 的主动提及率达到 **100%**（n=2），token 成本更高。
+长时场景与事件驱动干预见 [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md)：约 10–15 秒的下载中，base/verbose 的主动提及率为 **0%**、最长无更新 10–15 秒；事件驱动干预（`--prompt eventful`）让 `slow_stall_then_ok` 与 `slow_retry_503_then_ok` 的主动提及率达到 **100%**（n=2），token 成本更高。进一步加入短切片周期播报（`--prompt periodic`，见 [`docs/RESULTS_PERIODIC.md`](docs/RESULTS_PERIODIC.md)）后，主动提及率保持 100%，最长无更新降到约 3 秒，代价是 token 约 3–4 倍。
 
 ## 局限
 
