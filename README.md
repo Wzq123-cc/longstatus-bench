@@ -62,11 +62,11 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 
 ## Demo (offline web UI)
 
-[`demo/index.html`](demo/index.html) is a zero-dependency interactive demo you can open directly in a browser (no server, no API key). It simulates three concurrent downloads (clean, HTTP 503 retry, mid-stream stall) and shows per-job progress, global progress, a ground-truth event feed, and the user-visible Agent notifications under three modes: `silent`, `eventful`, and `periodic` (default). See [`demo/README.md`](demo/README.md).
+[`demo/index.html`](demo/index.html) is a zero-dependency interactive demo you can open directly in a browser (no server, no API key). It simulates a **multi-stage long task** (replicating an experiment): environment check → dataset download (3 nested concurrent downloads: clean, HTTP 503 retry, mid-stream stall) → preprocessing → training → evaluation → report. It shows a hierarchical task view, weighted global progress, the current Agent action, nested download progress/faults, a ground-truth event feed, and user-visible Agent notifications under three modes: `silent`, `eventful`, and `periodic` (default). You can switch 1×/2×/4× speed and replay; see [`demo/README.md`](demo/README.md).
 
 ![LongStatus demo](demo/preview.png)
 
-> This is an illustrative offline simulation of the benchmark scenarios, not measured results. The dashboard (left) renders progress deterministically with zero LLM calls; the notification feed (right) is driven by the selected mode. A later step can wire the same UI to real job state from the tools.
+> This is an illustrative offline simulation (download timings/faults follow benchmark scenarios; other stages are a simplified demo pipeline), not measured results. The dashboard (left) renders progress deterministically with zero LLM calls; the notification feed (right) is driven by the selected mode. A later step can wire the same UI to real task state from tools/stage logs.
 
 ## Scenarios (v0.1)
 

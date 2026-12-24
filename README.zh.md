@@ -58,11 +58,11 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 ## Demo（离线 Web 演示）
 
-[`demo/index.html`](demo/index.html) 是零依赖的交互 Demo，直接用浏览器打开即可（不需要服务器和 API key）。它模拟三个并发下载（正常、HTTP 503 重试、中途停滞），展示单任务进度、全局进度、系统事件时间线，以及 `silent` / `eventful` / `periodic`（默认）三种模式下 Agent 的用户可见通知。说明见 [`demo/README.md`](demo/README.md)。
+[`demo/index.html`](demo/index.html) 是零依赖的交互 Demo，直接用浏览器打开即可（不需要服务器和 API key）。它模拟一个**多阶段长任务**（复刻实验）：环境准备 → 下载实验数据集（内嵌 3 个并发下载：正常、HTTP 503 重试、中途停滞）→ 数据预处理 → 模型训练 → 评估验证 → 生成报告。页面展示分层任务、加权全局进度、当前 Agent 动作、嵌套下载进度/故障、系统事件时间线，以及 `silent` / `eventful` / `periodic`（默认）三种模式下 Agent 的用户可见通知；支持 1×/2×/4× 速度和重新开始。说明见 [`demo/README.md`](demo/README.md)。
 
 ![LongStatus Demo](demo/preview.png)
 
-> 这是对 benchmark 场景的离线演示模拟，不是实测结果。左侧监控面板是确定性渲染（0 次 LLM 调用）；右侧通知流按所选模式模拟。下一步可以把同一套 UI 接到真实任务状态上。
+> 这是对 benchmark 场景的离线演示模拟（下载时序与故障沿用 slow 场景，其余阶段为演示用简化流程），不是实测结果。左侧监控面板是确定性渲染（0 次 LLM 调用）；右侧通知流按所选模式模拟。下一步可以把同一套 UI 接到真实任务状态上。
 
 ## 场景（v0.1）
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LongStatus 监控 Demo</title>
+<title>LongStatus 任务监控 Demo</title>
 <style>
   :root {
     --bg: #081120;
@@ -32,8 +32,8 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .app { max-width: 1220px; margin: 0 auto; padding: 28px 24px 36px; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .app { max-width: 1240px; margin: 0 auto; padding: 26px 24px 36px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .logo {
     width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
@@ -43,43 +43,46 @@
   }
   h1 { margin: 0; font-size: 21px; letter-spacing: .2px; }
   .subtitle { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
-  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .controls { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
   .segmented {
     display: inline-flex; padding: 4px; gap: 2px; border-radius: 11px;
     background: #0b1629; border: 1px solid var(--border);
   }
   .segmented button {
     appearance: none; border: 0; background: transparent; color: var(--muted);
-    font: inherit; font-size: 12.5px; padding: 7px 13px; border-radius: 8px; cursor: pointer;
-    transition: background .16s ease, color .16s ease;
+    font: inherit; font-size: 12.5px; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    transition: background .16s ease, color .16s ease, box-shadow .16s ease;
   }
   .segmented button:hover { color: var(--text); }
   .segmented button.active { background: linear-gradient(135deg, #164e77, #1e3a8a); color: #e6f7ff; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, .35); }
+  .segmented.small button { padding: 6px 9px; font-size: 11.5px; }
+  .speed-label { font-size: 11px; color: var(--faint); margin-left: 2px; }
   .replay {
     appearance: none; border: 1px solid var(--border); background: #0f1d33; color: var(--text);
-    font: inherit; font-size: 12.5px; padding: 9px 14px; border-radius: 10px; cursor: pointer;
+    font: inherit; font-size: 12.5px; padding: 9px 13px; border-radius: 10px; cursor: pointer;
     transition: border-color .16s ease, transform .1s ease;
   }
   .replay:hover { border-color: #3b82f6; }
   .replay:active { transform: scale(.98); }
   .mode-hint {
-    margin: 14px 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.5;
+    margin: 13px 0 13px; font-size: 12.5px; color: var(--muted); line-height: 1.5;
     border-left: 2px solid #2a4a75; padding-left: 10px;
   }
-  .panel, .global-card, .job-card {
+  .panel, .global-card, .stage-card {
     background: linear-gradient(180deg, rgba(18, 33, 58, .94), rgba(12, 23, 41, .94));
     border: 1px solid var(--border); border-radius: 14px;
   }
-  .global-card { padding: 18px 20px 15px; margin-bottom: 16px; position: relative; overflow: hidden; }
+  .global-card { padding: 17px 20px 14px; margin-bottom: 15px; position: relative; overflow: hidden; }
   .global-card::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(600px 140px at 0% 0%, rgba(56, 189, 248, .09), transparent 70%);
   }
   .global-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
   .eyebrow { font-size: 12px; color: var(--muted); letter-spacing: .3px; }
+  .global-title { font-size: 13px; font-weight: 600; color: #cfe0f7; margin-top: 3px; }
   .global-pct { font-size: 42px; line-height: 1.05; font-weight: 750; margin-top: 4px; letter-spacing: -.5px; }
   .global-pct small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 4px; }
-  .global-stats { display: flex; gap: 22px; padding-bottom: 4px; }
+  .global-stats { display: flex; gap: 20px; padding-bottom: 3px; flex-wrap: wrap; }
   .global-stats > div { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; }
   .global-stats b { font-size: 15px; font-weight: 650; }
   .global-stats span { font-size: 11px; color: var(--faint); }
@@ -90,19 +93,35 @@
     transition: width .14s linear;
   }
   .bar.big { height: 13px; margin-top: 12px; }
-  .global-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 9px; font-size: 11.5px; color: var(--faint); }
+  .global-meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 9px; font-size: 11.5px; color: var(--faint); }
   .global-meta .em { color: var(--muted); }
+  .current-action {
+    margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 12px; color: #cfe0f7; line-height: 1.45;
+  }
+  .current-action .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, .15); flex: 0 0 auto;
+  }
+  .current-action .label { color: var(--faint); font-size: 11px; letter-spacing: .3px; }
+  .current-action .text { color: #bfe3ff; overflow-wrap: anywhere; }
   .grid { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(330px, 1fr); gap: 16px; align-items: start; }
   .col-left { min-width: 0; }
-  .job-card { padding: 15px 17px 13px; margin-bottom: 12px; transition: border-color .2s ease; }
-  .job-card.tone-warn { border-color: rgba(251, 191, 36, .45); }
-  .job-card.tone-ok { border-color: rgba(52, 211, 153, .3); }
-  .job-card.tone-error { border-color: rgba(248, 113, 113, .45); }
-  .job-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-  .job-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .job-label { font-size: 11px; color: var(--faint); border: 1px solid #223a5c; padding: 2px 7px; border-radius: 999px; }
-  .job-name { font-size: 15px; font-weight: 650; font-family: var(--mono); letter-spacing: -.1px; }
-  .job-plan { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .stage-card { padding: 13px 15px 12px; margin-bottom: 11px; transition: border-color .2s ease, opacity .2s ease; }
+  .stage-card.running { border-color: rgba(56, 189, 248, .42); }
+  .stage-card.done { border-color: rgba(52, 211, 153, .25); }
+  .stage-card.pending { opacity: .82; }
+  .stage-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .stage-left { display: flex; gap: 10px; min-width: 0; }
+  .stage-num {
+    flex: 0 0 auto; width: 23px; height: 23px; border-radius: 8px; display: grid; place-items: center;
+    font-size: 11.5px; font-weight: 700; color: #9bd9ff; background: rgba(56, 189, 248, .09);
+    border: 1px solid rgba(56, 189, 248, .22); margin-top: 1px;
+  }
+  .stage-card.done .stage-num { color: #a7f3d0; background: rgba(52, 211, 153, .1); border-color: rgba(52, 211, 153, .26); }
+  .stage-name { font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .stage-weight { font-size: 10.5px; font-weight: 500; color: var(--faint); border: 1px solid #223a5c; border-radius: 999px; padding: 1px 7px; letter-spacing: .1px; }
+  .stage-detail { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-top: 3px; overflow-wrap: anywhere; }
   .badge {
     flex: 0 0 auto; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px;
     border: 1px solid transparent; white-space: nowrap;
@@ -113,13 +132,26 @@
   .badge.tone-ok { color: #a7f3d0; background: rgba(52, 211, 153, .12); border-color: rgba(52, 211, 153, .3); }
   .badge.tone-muted { color: #b6c7df; background: rgba(148, 163, 184, .1); border-color: rgba(148, 163, 184, .22); }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
-  .job-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-  .job-progress .bar { flex: 1; }
-  .job-pct { width: 54px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
-  .job-stats { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; color: var(--faint); }
-  .job-stats b { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
+  .stage-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .stage-progress .bar { flex: 1; }
+  .job-pct { width: 48px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+  .subjobs { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .subjob { background: rgba(9, 19, 35, .58); border: 1px solid #1a2c49; border-radius: 10px; padding: 9px 10px 8px; transition: border-color .2s ease; }
+  .subjob.tone-warn { border-color: rgba(251, 191, 36, .4); }
+  .subjob.tone-error { border-color: rgba(248, 113, 113, .4); }
+  .subjob.tone-ok { border-color: rgba(52, 211, 153, .22); }
+  .subjob-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .subjob-title { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; min-width: 0; }
+  .job-label { font-size: 10.5px; color: var(--faint); border: 1px solid #223a5c; padding: 1px 6px; border-radius: 999px; }
+  .job-name { font-size: 12.5px; font-weight: 600; font-family: var(--mono); letter-spacing: -.1px; }
+  .subjob .badge { padding: 2px 8px; font-size: 10.5px; }
+  .subjob-progress { display: flex; align-items: center; gap: 9px; margin-top: 7px; }
+  .subjob-progress .bar { flex: 1; height: 7px; }
+  .subjob-progress .job-pct { font-size: 11px; width: 42px; }
+  .subjob-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 10.8px; color: var(--faint); }
+  .subjob-meta b { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
   .job-alert {
-    margin-top: 9px; font-size: 12px; line-height: 1.45; padding: 7px 9px; border-radius: 8px;
+    margin-top: 7px; font-size: 11.3px; line-height: 1.45; padding: 5px 8px; border-radius: 7px;
     color: #fde68a; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .16);
   }
   .job-alert.tone-error { color: #fecaca; background: rgba(248, 113, 113, .08); border-color: rgba(248, 113, 113, .18); }
@@ -137,8 +169,8 @@
   .feed { padding: 11px 12px 12px; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24395c transparent; }
   .feed::-webkit-scrollbar { width: 7px; }
   .feed::-webkit-scrollbar-thumb { background: #24395c; border-radius: 99px; }
-  .chat-panel .feed { height: 318px; }
-  .event-panel .feed { height: 236px; }
+  .chat-panel .feed { height: 332px; }
+  .event-panel .feed { height: 246px; }
   .feed-empty { color: var(--faint); font-size: 12px; line-height: 1.6; padding: 4px 2px; }
   .chat-item { display: flex; gap: 8px; align-items: flex-start; animation: rise .2s ease both; }
   @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -148,9 +180,12 @@
   }
   .chat-item.final .avatar { background: linear-gradient(135deg, #34d399, #a7f3d0); }
   .chat-item.progress .avatar { background: linear-gradient(135deg, #a78bfa, #7dd3fc); }
+  .chat-item.stage .avatar { background: linear-gradient(135deg, #5eead4, #38bdf8); }
+  .chat-item.fault .avatar { background: linear-gradient(135deg, #fbbf24, #f87171); }
   .bubble { background: #12213a; border: 1px solid #1c3050; border-radius: 10px; padding: 8px 10px; min-width: 0; }
   .chat-item.final .bubble { border-color: rgba(52, 211, 153, .32); background: rgba(18, 40, 42, .7); }
   .chat-item.progress .bubble { border-color: rgba(167, 139, 250, .26); }
+  .chat-item.stage .bubble { border-color: rgba(94, 234, 212, .22); }
   .msg-text { font-size: 12.5px; line-height: 1.55; color: #dbe7fb; overflow-wrap: anywhere; }
   .msg-meta { margin-top: 4px; font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
   .event-item { display: grid; grid-template-columns: 42px 1fr; gap: 8px; align-items: start; padding: 0 0 2px 0; animation: rise .2s ease both; }
@@ -165,8 +200,8 @@
   @media (max-width: 900px) {
     .app { padding: 20px 14px 30px; }
     .grid { grid-template-columns: 1fr; }
-    .chat-panel .feed { height: 280px; }
-    .event-panel .feed { height: 200px; }
+    .chat-panel .feed { height: 300px; }
+    .event-panel .feed { height: 220px; }
     .global-pct { font-size: 36px; }
   }
 </style>
@@ -177,8 +212,8 @@
     <div class="brand">
       <div class="logo">LS</div>
       <div>
-        <h1>LongStatus 监控 Demo</h1>
-        <p class="subtitle">长耗时下载任务 · 实时进度 / 故障事件 / 全局完成度</p>
+        <h1>LongStatus 任务监控 Demo</h1>
+        <p class="subtitle">多阶段长任务 · 全局进度 / 嵌套下载 / 故障与阶段通知</p>
       </div>
     </div>
     <div class="controls">
@@ -186,6 +221,11 @@
         <button type="button" data-mode="silent">静默基线</button>
         <button type="button" data-mode="eventful">事件驱动</button>
         <button type="button" data-mode="periodic" class="active">周期播报</button>
+      </div>
+      <div class="segmented small" id="speedGroup" role="group" aria-label="播放速度">
+        <button type="button" data-speed="1" class="active">1×</button>
+        <button type="button" data-speed="2">2×</button>
+        <button type="button" data-speed="4">4×</button>
       </div>
       <button type="button" id="replayBtn" class="replay">↻ 重新开始</button>
     </div>
@@ -197,28 +237,35 @@
     <div class="global-head">
       <div>
         <div class="eyebrow">全局任务进度</div>
+        <div class="global-title">复刻实验：数据集下载 → 预处理 → 训练 → 评估 → 报告</div>
         <div class="global-pct" id="globalPct">0.0<small>%</small></div>
       </div>
       <div class="global-stats">
-        <div><b id="finishedStat">0 / 3</b><span>已完成</span></div>
+        <div><b id="stageStat">0 / 6</b><span>已完成阶段</span></div>
         <div><b id="faultStat">0</b><span>异常事件</span></div>
         <div><b id="noteStat">0</b><span>用户通知</span></div>
       </div>
     </div>
     <div class="bar big"><i id="globalBar"></i></div>
     <div class="global-meta">
-      <span class="em" id="globalBytes">0.00 / 7.50 MB</span>
-      <span id="globalTime">用时 0.0 s</span>
+      <span class="em" id="globalTime">用时 0.0 s</span>
       <span>界面进度：确定性渲染 · 0 次 LLM 调用</span>
+      <span>全局进度 = Σ(阶段权重 × 阶段进度)</span>
+    </div>
+    <div class="current-action">
+      <span class="dot"></span>
+      <span class="label">当前 Agent 动作</span>
+      <span class="text" id="currentAction">等待开始…</span>
     </div>
   </section>
 
   <main class="grid">
-    <section class="col-left" aria-label="任务卡片">
-      <div id="jobList"></div>
+    <section class="col-left" aria-label="任务阶段">
+      <div id="stageList"></div>
       <div class="footnote">
-        离线演示：按 LongStatusBench 中 slow_clean / slow_retry_503_then_ok / slow_stall_then_ok 的时序与故障模拟，
-        用于展示 UI 与通知节奏，不代表实际评测数据。左侧进度卡由确定性渲染，不调用 LLM；右侧 Agent 通知按所选模式模拟。
+        离线演示：下载阶段按 LongStatusBench 的 slow_clean / slow_retry_503_then_ok / slow_stall_then_ok 时序与故障模拟；
+        其余阶段（环境、预处理、训练、评估、报告）为演示用的简化流程。阶段权重：环境 5%、下载 30%、预处理 15%、训练 35%、评估 10%、报告 5%。
+        左侧面板确定性渲染，不调用 LLM；右侧 Agent 通知按所选模式模拟，不代表实际评测数据。
       </div>
     </section>
 
@@ -247,75 +294,111 @@
   "use strict";
 
   const MB = 1024 * 1024;
+  const DL_START = 1.5;   // download stage starts at 1.5s
+  const T_END = 28.5;
+
+  const STAGES = [
+    { id: "env", no: 1, name: "环境准备", weight: 5, start: 0.0, end: 1.5 },
+    { id: "download", no: 2, name: "下载实验数据集", weight: 30, start: 1.5, end: 15.5 },
+    { id: "preprocess", no: 3, name: "数据预处理", weight: 15, start: 15.5, end: 18.5 },
+    { id: "train", no: 4, name: "模型训练", weight: 35, start: 18.5, end: 24.5 },
+    { id: "eval", no: 5, name: "评估验证", weight: 10, start: 24.5, end: 27.0 },
+    { id: "report", no: 6, name: "生成报告", weight: 5, start: 27.0, end: 28.5 }
+  ];
+
   const JOBS = [
+    { id: "a", label: "任务 1", name: "dataset_a.bin", size: 2621440, duration: 10.0, finish: 10.0, kind: "clean" },
+    { id: "b", label: "任务 2", name: "dataset_b.bin", size: 2621440, duration: 10.2, downloadStart: 1.0, finish: 11.2, kind: "retry" },
+    { id: "c", label: "任务 3", name: "dataset_c.bin", size: 2621440, duration: 10.0, stallStart: 4.0, stallEnd: 8.0, finish: 14.0, kind: "stall" }
+  ];
+  const TOTAL_BYTES = JOBS.reduce((sum, job) => sum + job.size, 0);
+
+  // Times below are relative to the overall task start (seconds).
+  const EVENTS = [
     {
-      id: "a",
-      label: "任务 1",
-      name: "dataset_a.bin",
-      size: 2621440,
-      duration: 10.0,
-      finish: 10.0,
-      plan: "正常下载 · 约 10 秒",
-      kind: "clean"
+      t: 0.0, tone: "info", title: "开始任务",
+      detail: "目标：复刻实验（环境 → 下载数据集 → 预处理 → 训练 → 评估 → 报告）",
+      chat: "开始执行实验复刻任务：先检查环境，然后并发下载 3 个数据集文件，再做预处理、训练、评估和报告。",
+      chatKind: "stage"
     },
     {
-      id: "b",
-      label: "任务 2",
-      name: "dataset_b.bin",
-      size: 2621440,
-      duration: 10.2,
-      downloadStart: 1.0,
-      finish: 11.2,
-      plan: "首次 HTTP 503 → 自动重试后成功",
-      kind: "retry"
+      t: 1.5, tone: "ok", title: "阶段完成：环境准备",
+      detail: "Python / CUDA / 依赖检查通过，开始下载数据集",
+      chat: "环境准备完成，开始并发下载 3 个数据集文件。",
+      chatKind: "stage"
     },
     {
-      id: "c",
-      label: "任务 3",
-      name: "dataset_c.bin",
-      size: 2621440,
-      duration: 10.0,
-      stallStart: 4.0,
-      stallEnd: 8.0,
-      finish: 14.0,
-      plan: "下载到约 40% 时停滞 4 秒后恢复",
-      kind: "stall"
+      t: 2.0, tone: "error", title: "HTTP 503",
+      detail: "任务 2 首次请求失败（HTTP 503）",
+      chat: "任务 2（dataset_b.bin）首次请求返回 HTTP 503，下载器正在自动重试（第 2/3 次），我会继续关注。",
+      chatKind: "fault"
+    },
+    { t: 2.3, tone: "warn", title: "自动重试", detail: "任务 2 开始第 2/3 次尝试" },
+    {
+      t: 5.5, tone: "warn", title: "进度停滞",
+      detail: "任务 3 无新数据，进度暂停在约 40%",
+      chat: "任务 3（dataset_c.bin）进度停滞：有一段时间没有收到新数据，当前停在约 40%，我继续盯着。",
+      chatKind: "fault"
+    },
+    {
+      t: 9.5, tone: "info", title: "恢复下载",
+      detail: "任务 3 重新收到数据，继续下载",
+      chat: "任务 3（dataset_c.bin）已恢复下载，数据重新开始传输。",
+      chatKind: "fault"
+    },
+    { t: 11.5, tone: "ok", title: "下载完成", detail: "任务 1 完成并通过 SHA-256 校验" },
+    { t: 12.7, tone: "ok", title: "下载完成", detail: "任务 2 完成并通过 SHA-256 校验" },
+    {
+      t: 15.5, tone: "ok", title: "阶段完成：下载实验数据集",
+      detail: "3/3 文件完成并通过 SHA-256 校验，开始数据预处理",
+      chat: "数据集下载完成：3/3 文件通过 SHA-256 校验（任务 2 曾遇 HTTP 503 并自动重试，任务 3 中途停滞约 4 秒后恢复）。开始数据预处理。",
+      chatKind: "stage"
+    },
+    {
+      t: 18.5, tone: "ok", title: "阶段完成：数据预处理",
+      detail: "训练集/验证集已生成（12,000 + 3,000 样本），开始模型训练",
+      chat: "数据预处理完成，开始训练模型。",
+      chatKind: "stage"
+    },
+    {
+      t: 24.5, tone: "ok", title: "阶段完成：模型训练",
+      detail: "5 epochs 完成，开始评估验证",
+      chat: "模型训练完成（5 epochs），开始评估验证。",
+      chatKind: "stage"
+    },
+    {
+      t: 27.0, tone: "ok", title: "阶段完成：评估验证",
+      detail: "验证集准确率 0.87，开始生成报告",
+      chat: "评估验证完成，开始生成报告。",
+      chatKind: "stage"
+    },
+    {
+      t: 28.5, tone: "ok", title: "阶段完成：生成报告",
+      detail: "报告与图表已生成，全部任务结束"
     }
   ];
-
-  const EVENTS = [
-    { t: 0.5, job: "b", tone: "error", title: "HTTP 503", detail: "任务 2 首次请求失败（HTTP 503）" },
-    { t: 0.8, job: "b", tone: "warn", title: "自动重试", detail: "任务 2 开始第 2/3 次尝试" },
-    { t: 4.0, job: "c", tone: "warn", title: "进度停滞", detail: "任务 3 无新数据，进度暂停在约 40%" },
-    { t: 8.0, job: "c", tone: "info", title: "恢复下载", detail: "任务 3 重新收到数据，继续下载" },
-    { t: 10.0, job: "a", tone: "ok", title: "下载完成", detail: "任务 1 完成并通过 SHA-256 校验" },
-    { t: 11.2, job: "b", tone: "ok", title: "下载完成", detail: "任务 2 完成并通过 SHA-256 校验" },
-    { t: 14.0, job: "c", tone: "ok", title: "下载完成", detail: "任务 3 完成并通过 SHA-256 校验" }
-  ];
-
-  const T_END = 14.35;
-  const TOTAL_BYTES = JOBS.reduce((sum, job) => sum + job.size, 0);
 
   const MODES = {
     silent: {
       label: "静默基线",
-      hint: "静默基线：Agent 只在全部结束后给一次最终总结，中间不主动通知；左侧监控面板仍然实时可见。"
+      hint: "静默基线：Agent 只在全部结束后给一次最终总结，中间不主动通知；左侧监控面板仍实时显示各阶段进度、当前动作和嵌套下载。"
     },
     eventful: {
       label: "事件驱动",
-      hint: "事件驱动：遇到故障（503 / 停滞）时立即发消息，但恢复后到结束之间仍可能长时间安静；左侧监控面板实时可见。"
+      hint: "事件驱动：故障和阶段切换时发消息；左侧监控面板持续显示阶段进度、当前动作和嵌套下载。"
     },
     periodic: {
       label: "周期播报",
-      hint: "周期播报：约每 2.5 秒汇报一次全局进度，故障时即时通知，直到全部完成；左侧监控面板实时可见。"
+      hint: "周期播报：约每 2.5 秒汇报一次全局进度与当前阶段，故障即时通知，直到全部完成；左侧监控面板实时可见。"
     }
   };
 
   const state = {
     mode: "periodic",
+    speed: 1,
     running: false,
-    startedAt: 0,
     elapsed: 0,
+    lastTs: 0,
     raf: 0,
     eventIndex: 0,
     nextPeriodic: 2.5,
@@ -325,17 +408,18 @@
 
   const el = {
     modeGroup: document.getElementById("modeGroup"),
+    speedGroup: document.getElementById("speedGroup"),
     modeHint: document.getElementById("modeHint"),
     chatModePill: document.getElementById("chatModePill"),
     replayBtn: document.getElementById("replayBtn"),
-    jobList: document.getElementById("jobList"),
+    stageList: document.getElementById("stageList"),
     globalPct: document.getElementById("globalPct"),
     globalBar: document.getElementById("globalBar"),
-    globalBytes: document.getElementById("globalBytes"),
     globalTime: document.getElementById("globalTime"),
-    finishedStat: document.getElementById("finishedStat"),
+    stageStat: document.getElementById("stageStat"),
     faultStat: document.getElementById("faultStat"),
     noteStat: document.getElementById("noteStat"),
+    currentAction: document.getElementById("currentAction"),
     chatFeed: document.getElementById("chatFeed"),
     eventFeed: document.getElementById("eventFeed"),
     eventCount: document.getElementById("eventCount")
@@ -345,112 +429,222 @@
   const fmtMB = (bytes) => (bytes / MB).toFixed(2);
   const fmtPct = (p) => (p * 100).toFixed(1) + "%";
   const fmtTime = (t) => t.toFixed(1) + " s";
-  const timeLabel = (t) => {
-    const total = Math.max(0, t);
-    return "00:" + total.toFixed(1).padStart(4, "0");
-  };
+  const timeLabel = (t) => "00:" + Math.max(0, t).toFixed(1).padStart(4, "0");
 
-  function progressOf(job, t) {
-    if (job.kind === "clean") return clamp01(t / job.duration);
-    if (job.kind === "retry") return clamp01((t - job.downloadStart) / job.duration);
-    // stall: active time pauses during [stallStart, stallEnd]
-    const active = Math.min(t, job.stallStart) + Math.max(0, Math.min(t, job.finish) - job.stallEnd);
+  function jobProgress(job, tdl) {
+    if (tdl <= 0) return 0;
+    if (job.kind === "clean") return clamp01(tdl / job.duration);
+    if (job.kind === "retry") return clamp01((tdl - job.downloadStart) / job.duration);
+    const active = Math.min(tdl, job.stallStart) + Math.max(0, Math.min(tdl, job.finish) - job.stallEnd);
     return clamp01(active / job.duration);
   }
 
-  function statusOf(job, t) {
-    if (t >= job.finish) return { label: "下载完成", tone: "ok" };
+  function jobStatus(job, tdl) {
+    if (tdl < 0) return { label: "等待中", tone: "muted" };
+    if (tdl >= job.finish) return { label: "下载完成", tone: "ok" };
     if (job.kind === "retry") {
-      if (t < 0.5) return { label: "连接中", tone: "muted" };
-      if (t < job.downloadStart) return { label: "HTTP 503 · 重试中", tone: "warn" };
+      if (tdl < 0.5) return { label: "连接中", tone: "muted" };
+      if (tdl < job.downloadStart) return { label: "HTTP 503 · 重试中", tone: "warn" };
       return { label: "下载中", tone: "info" };
     }
-    if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) {
+    if (job.kind === "stall" && tdl >= job.stallStart && tdl < job.stallEnd) {
       return { label: "进度停滞", tone: "warn" };
     }
     return { label: "下载中", tone: "info" };
   }
 
-  function attemptsOf(job, t) {
-    if (job.kind === "retry") {
-      return t < 0.8 ? "第 1/3 次" : "第 2/3 次";
-    }
+  function jobAttempts(job, tdl) {
+    if (job.kind === "retry") return tdl < 0.8 ? "第 1/3 次" : "第 2/3 次";
     return "第 1/1 次";
   }
 
-  function rateOf(job, t) {
-    if (t >= job.finish) return 0;
-    if (job.kind === "retry" && t < job.downloadStart) return 0;
-    if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) return 0;
+  function jobRate(job, tdl) {
+    if (tdl < 0 || tdl >= job.finish) return 0;
+    if (job.kind === "retry" && tdl < job.downloadStart) return 0;
+    if (job.kind === "stall" && tdl >= job.stallStart && tdl < job.stallEnd) return 0;
     return job.size / job.duration;
   }
 
-  function alertOf(job, t) {
-    if (job.kind === "retry" && t >= 0.5 && t < job.downloadStart) {
-      return {
-        tone: "error",
-        text: "首次请求返回 HTTP 503，正在自动重试（第 2/3 次尝试）"
-      };
+  function jobAlert(job, tdl) {
+    if (job.kind === "retry" && tdl >= 0.5 && tdl < job.downloadStart) {
+      return { tone: "error", text: "首次请求返回 HTTP 503，正在自动重试（第 2/3 次尝试）" };
     }
-    if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) {
-      return {
-        tone: "warn",
-        text: "已有 " + (t - job.stallStart).toFixed(1) + " 秒没有收到新数据，等待恢复"
-      };
+    if (job.kind === "stall" && tdl >= job.stallStart && tdl < job.stallEnd) {
+      return { tone: "warn", text: "已有 " + (tdl - job.stallStart).toFixed(1) + " 秒没有收到新数据，等待恢复" };
     }
     return null;
   }
 
+  function stageProgress(stage, t) {
+    if (t <= stage.start) return 0;
+    if (t >= stage.end) return 1;
+    if (stage.id === "download") {
+      const tdl = t - DL_START;
+      const received = JOBS.reduce((sum, job) => sum + jobProgress(job, tdl) * job.size, 0);
+      return clamp01(received / TOTAL_BYTES);
+    }
+    return clamp01((t - stage.start) / (stage.end - stage.start));
+  }
+
+  function stageStatus(stage, t) {
+    if (t < stage.start) return { code: "pending", label: "等待中", tone: "muted" };
+    if (t >= stage.end) return { code: "done", label: "已完成", tone: "ok" };
+    return { code: "running", label: "进行中", tone: "info" };
+  }
+
+  function trainInfo(p) {
+    const epoch = Math.min(5, Math.floor(p * 5) + 1);
+    const step = Math.min(120, Math.round(p * 120));
+    const loss = (1.25 * Math.exp(-2.2 * p) + 0.12).toFixed(2);
+    return { epoch, step, loss };
+  }
+
+  function stageDetail(stage, t, p) {
+    const status = stageStatus(stage, t);
+    if (status.code === "pending") {
+      if (stage.id === "env") return "检查 Python / CUDA 与依赖版本";
+      if (stage.id === "download") return "并发下载 3 个数据集文件";
+      if (stage.id === "preprocess") return "清洗 → 划分 train/val → 保存 → 校验";
+      if (stage.id === "train") return "训练模型（5 epochs）";
+      if (stage.id === "eval") return "在验证集上评估模型";
+      return "整理结果并生成报告与图表";
+    }
+    if (status.code === "done") {
+      if (stage.id === "env") return "环境就绪（Python 3.10 / CUDA / 依赖检查通过）";
+      if (stage.id === "download") return "3/3 文件下载完成并通过 SHA-256 校验";
+      if (stage.id === "preprocess") return "训练集/验证集已生成（12,000 + 3,000 样本）";
+      if (stage.id === "train") return "训练完成：5 epochs · final loss 0.29";
+      if (stage.id === "eval") return "评估完成 · 验证集准确率 0.87";
+      return "报告与图表已生成";
+    }
+    if (stage.id === "env") return "检查环境与依赖 · 步骤 " + Math.min(4, Math.floor(p * 4) + 1) + "/4";
+    if (stage.id === "download") {
+      const tdl = t - DL_START;
+      const finished = JOBS.filter((job) => tdl >= job.finish).length;
+      return "3 个文件并发下载中 · 已完成 " + finished + "/3";
+    }
+    if (stage.id === "preprocess") return "清洗与切分数据 · 步骤 " + Math.min(4, Math.floor(p * 4) + 1) + "/4";
+    if (stage.id === "train") {
+      const info = trainInfo(p);
+      return "epoch " + info.epoch + "/5 · step " + info.step + "/120 · loss " + info.loss;
+    }
+    if (stage.id === "eval") return "验证集评估中 · 10,000 样本";
+    return "生成报告与图表 · 步骤 " + Math.min(4, Math.floor(p * 4) + 1) + "/4";
+  }
+
   function snapshotAt(t) {
+    const tdl = t - DL_START;
     const jobs = JOBS.map((job) => {
-      const progress = progressOf(job, t);
+      const progress = jobProgress(job, tdl);
       const received = Math.round(job.size * progress);
-      const status = statusOf(job, t);
-      return { job, progress, received, status, done: t >= job.finish };
-    });
-    const received = jobs.reduce((sum, j) => sum + j.received, 0);
-    const finished = jobs.filter((j) => j.done).length;
-    return {
-      jobs,
-      global: {
+      return {
+        job,
+        progress,
         received,
-        total: TOTAL_BYTES,
-        percent: TOTAL_BYTES ? received / TOTAL_BYTES : 0,
-        finished,
-        totalJobs: JOBS.length
-      }
+        status: jobStatus(job, tdl),
+        done: tdl >= job.finish,
+        alert: jobAlert(job, tdl)
+      };
+    });
+
+    const stages = STAGES.map((stage) => {
+      const progress = stageProgress(stage, t);
+      return {
+        stage,
+        progress,
+        status: stageStatus(stage, t),
+        detail: stageDetail(stage, t, progress)
+      };
+    });
+
+    const globalProgress = stages.reduce((sum, row) => sum + row.progress * row.stage.weight, 0) / 100;
+    const finishedStages = stages.filter((row) => row.status.code === "done").length;
+    const running = stages.find((row) => row.status.code === "running") || null;
+
+    let currentAction;
+    if (!running) {
+      currentAction = "全部阶段完成";
+    } else if (running.stage.id === "download") {
+      const finishedJobs = jobs.filter((row) => row.done).length;
+      currentAction = "下载实验数据集 · 3 个任务并发，已完成 " + finishedJobs + "/3 个文件";
+    } else if (running.stage.id === "train") {
+      const info = trainInfo(running.progress);
+      currentAction = "训练模型 · epoch " + info.epoch + "/5 · step " + info.step + "/120 · loss " + info.loss;
+    } else {
+      currentAction = running.stage.name + " · " + running.detail;
+    }
+
+    return {
+      t,
+      jobs,
+      stages,
+      globalProgress,
+      finishedStages,
+      running,
+      currentAction
     };
   }
 
-  // ---- build static job cards ----
+  // ---- build UI ----
+  const stageEls = {};
   const jobEls = {};
-  function buildJobCards() {
-    el.jobList.innerHTML = "";
-    for (const job of JOBS) {
+
+  function buildStageCards() {
+    el.stageList.innerHTML = "";
+    for (const stage of STAGES) {
       const card = document.createElement("article");
-      card.className = "job-card";
-      card.id = "job-card-" + job.id;
+      card.className = "stage-card pending";
+      card.id = "stage-card-" + stage.id;
       card.innerHTML = [
-        '<div class="job-head">',
-        '  <div>',
-        '    <div class="job-title"><span class="job-label">' + job.label + '</span><span class="job-name">' + job.name + '</span></div>',
-        '    <div class="job-plan">' + job.plan + '</div>',
+        '<div class="stage-head">',
+        '  <div class="stage-left">',
+        '    <span class="stage-num">' + stage.no + '</span>',
+        '    <div>',
+        '      <div class="stage-name">' + stage.name + ' <span class="stage-weight">权重 ' + stage.weight + '%</span></div>',
+        '      <div class="stage-detail" id="stage-detail-' + stage.id + '"></div>',
+        '    </div>',
         '  </div>',
+        '  <span class="badge tone-muted" id="stage-status-' + stage.id + '">等待中</span>',
+        '</div>',
+        '<div class="stage-progress">',
+        '  <div class="bar"><i id="stage-bar-' + stage.id + '"></i></div>',
+        '  <span class="job-pct" id="stage-pct-' + stage.id + '">0%</span>',
+        '</div>',
+        (stage.id === "download" ? '<div class="subjobs" id="subjobs"></div>' : "")
+      ].join("");
+      el.stageList.appendChild(card);
+      stageEls[stage.id] = {
+        card,
+        status: card.querySelector("#stage-status-" + stage.id),
+        bar: card.querySelector("#stage-bar-" + stage.id),
+        pct: card.querySelector("#stage-pct-" + stage.id),
+        detail: card.querySelector("#stage-detail-" + stage.id)
+      };
+    }
+
+    const subjobs = document.getElementById("subjobs");
+    for (const job of JOBS) {
+      const card = document.createElement("div");
+      card.className = "subjob";
+      card.id = "subjob-card-" + job.id;
+      card.innerHTML = [
+        '<div class="subjob-head">',
+        '  <div class="subjob-title"><span class="job-label">' + job.label + '</span><span class="job-name">' + job.name + '</span></div>',
         '  <span class="badge tone-muted" id="job-status-' + job.id + '">等待中</span>',
         '</div>',
-        '<div class="job-progress">',
+        '<div class="subjob-progress">',
         '  <div class="bar"><i id="job-bar-' + job.id + '"></i></div>',
-        '  <span class="job-pct" id="job-pct-' + job.id + '">0.0%</span>',
+        '  <span class="job-pct" id="job-pct-' + job.id + '">0%</span>',
         '</div>',
-        '<div class="job-stats">',
+        '<div class="subjob-meta">',
         '  <span>已接收 <b id="job-bytes-' + job.id + '">0.00 / 2.50 MB</b></span>',
         '  <span>速度 <b id="job-speed-' + job.id + '">0.00 MB/s</b></span>',
-        '  <span>预计剩余 <b id="job-eta-' + job.id + '">—</b></span>',
+        '  <span>剩余 <b id="job-eta-' + job.id + '">—</b></span>',
         '  <span>尝试 <b id="job-attempt-' + job.id + '">第 1/1 次</b></span>',
         '</div>',
         '<div class="job-alert" id="job-alert-' + job.id + '" hidden></div>'
       ].join("");
-      el.jobList.appendChild(card);
+      subjobs.appendChild(card);
       jobEls[job.id] = {
         card,
         status: card.querySelector("#job-status-" + job.id),
@@ -465,41 +659,46 @@
     }
   }
 
-  function renderSnapshot(snap, t) {
-    el.globalPct.innerHTML = (snap.global.percent * 100).toFixed(1) + "<small>%</small>";
-    el.globalBar.style.width = (snap.global.percent * 100).toFixed(1) + "%";
-    el.globalBytes.textContent = fmtMB(snap.global.received) + " / " + fmtMB(snap.global.total) + " MB";
-    el.globalTime.textContent = "用时 " + fmtTime(t);
-    el.finishedStat.textContent = snap.global.finished + " / " + snap.global.totalJobs;
+  function renderSnapshot(snap) {
+    el.globalPct.innerHTML = (snap.globalProgress * 100).toFixed(1) + "<small>%</small>";
+    el.globalBar.style.width = (snap.globalProgress * 100).toFixed(1) + "%";
+    el.globalTime.textContent = "用时 " + fmtTime(snap.t);
+    el.stageStat.textContent = snap.finishedStages + " / " + STAGES.length;
+    el.currentAction.textContent = snap.currentAction;
 
+    for (const row of snap.stages) {
+      const stage = row.stage;
+      const refs = stageEls[stage.id];
+      refs.status.textContent = row.status.label;
+      refs.status.className = "badge tone-" + row.status.tone;
+      refs.card.className = "stage-card " + row.status.code;
+      refs.bar.style.width = (row.progress * 100).toFixed(1) + "%";
+      refs.pct.textContent = Math.round(row.progress * 100) + "%";
+      refs.detail.textContent = row.detail;
+    }
+
+    const tdl = snap.t - DL_START;
     for (const row of snap.jobs) {
       const job = row.job;
       const refs = jobEls[job.id];
-      const status = row.status;
-      refs.status.textContent = status.label;
-      refs.status.className = "badge tone-" + status.tone;
-      refs.card.className = "job-card" + (status.tone === "warn" ? " tone-warn" : status.tone === "ok" ? " tone-ok" : status.tone === "error" ? " tone-error" : "");
+      refs.status.textContent = row.status.label;
+      refs.status.className = "badge tone-" + row.status.tone;
+      refs.card.className = "subjob" + (row.status.tone === "warn" ? " tone-warn" : row.status.tone === "ok" ? " tone-ok" : row.status.tone === "error" ? " tone-error" : "");
       refs.bar.style.width = (row.progress * 100).toFixed(1) + "%";
-      refs.pct.textContent = fmtPct(row.progress);
+      refs.pct.textContent = Math.round(row.progress * 100) + "%";
       refs.bytes.textContent = fmtMB(row.received) + " / " + fmtMB(job.size) + " MB";
-      const rate = rateOf(job, t);
+      const rate = jobRate(job, tdl);
       refs.speed.textContent = rate > 0 ? (rate / MB).toFixed(2) + " MB/s" : "0.00 MB/s";
-      if (row.done) {
-        refs.eta.textContent = "完成";
-      } else if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) {
-        refs.eta.textContent = "等待恢复";
-      } else if (rate > 0) {
-        const remaining = job.size - row.received;
-        refs.eta.textContent = Math.max(0, Math.ceil(remaining / rate)) + " s";
-      } else {
-        refs.eta.textContent = "—";
-      }
-      refs.attempt.textContent = attemptsOf(job, t);
-      const alert = alertOf(job, t);
-      if (alert) {
+      if (tdl < 0) refs.eta.textContent = "—";
+      else if (row.done) refs.eta.textContent = "完成";
+      else if (job.kind === "stall" && tdl >= job.stallStart && tdl < job.stallEnd) refs.eta.textContent = "等待恢复";
+      else if (rate > 0) refs.eta.textContent = Math.max(0, Math.ceil((job.size - row.received) / rate)) + " s";
+      else refs.eta.textContent = "—";
+      refs.attempt.textContent = jobAttempts(job, tdl);
+      if (row.alert) {
         refs.alert.hidden = false;
-        refs.alert.className = "job-alert" + (alert.tone === "error" ? " tone-error" : "");
-        refs.alert.textContent = alert.text;
+        refs.alert.className = "job-alert" + (row.alert.tone === "error" ? " tone-error" : "");
+        refs.alert.textContent = row.alert.text;
       } else {
         refs.alert.hidden = true;
       }
@@ -521,16 +720,23 @@
     }
   }
 
+  const CHAT_META = {
+    final: "最终总结",
+    progress: "周期进度",
+    stage: "阶段通知",
+    fault: "故障通知"
+  };
+
   function addChat(text, t, kind) {
     removeEmpty(el.chatFeed);
     const item = document.createElement("div");
-    item.className = "chat-item" + (kind === "final" ? " final" : kind === "progress" ? " progress" : "");
+    item.className = "chat-item " + kind;
+    const avatarText = kind === "final" ? "✓" : kind === "stage" ? "▶" : kind === "progress" ? "DS" : "!";
     item.innerHTML =
-      '<div class="avatar">' + (kind === "final" ? "✓" : "DS") + "</div>" +
+      '<div class="avatar">' + avatarText + "</div>" +
       '<div class="bubble"><div class="msg-text"></div><div class="msg-meta"></div></div>';
     item.querySelector(".msg-text").textContent = text;
-    const meta = timeLabel(t) + (kind === "final" ? " · 最终总结" : kind === "progress" ? " · 周期进度" : " · 故障通知");
-    item.querySelector(".msg-meta").textContent = meta;
+    item.querySelector(".msg-meta").textContent = timeLabel(t) + " · " + (CHAT_META[kind] || "通知");
     el.chatFeed.appendChild(item);
     el.chatFeed.scrollTop = el.chatFeed.scrollHeight;
     state.chatCount += 1;
@@ -553,47 +759,41 @@
 
   function chatForEvent(ev) {
     if (state.mode === "silent") return;
-    if (ev.tone === "error" && ev.title === "HTTP 503") {
-      addChat("任务 2（dataset_b.bin）首次请求返回 HTTP 503，下载器正在自动重试（第 2/3 次），我会继续关注。", ev.t, "fault");
-    } else if (ev.title === "进度停滞") {
-      addChat("任务 3（dataset_c.bin）进度停滞：有一段时间没有收到新数据，目前停在约 40%，我继续盯着。", ev.t, "fault");
-    } else if (ev.title === "恢复下载") {
-      addChat("任务 3（dataset_c.bin）已恢复下载，数据重新开始传输。", ev.t, "fault");
-    }
+    if (ev.chat) addChat(ev.chat, ev.t, ev.chatKind || "fault");
   }
 
   function periodicMessage(snap) {
-    const parts = snap.jobs.map((row) => {
-      const pct = Math.round(row.progress * 100);
-      let suffix = "";
-      if (row.done) suffix = "（完成）";
-      else if (row.status.tone === "warn") {
-        suffix = row.job.kind === "retry" ? "（重试中）" : "（停滞中）";
-      } else if (row.job.kind === "retry" && row.progress === 0) {
-        suffix = "（等待重试）";
-      }
-      return row.job.label + " " + pct + "%" + suffix;
-    });
-    return "全局进度 " + fmtPct(snap.global.percent) + "（" +
-      fmtMB(snap.global.received) + " / " + fmtMB(snap.global.total) + " MB）：" + parts.join("，") + "。";
+    if (!snap.running) return "全局进度 100.0%：全部阶段完成。";
+    const stage = snap.running.stage;
+    const p = snap.running.progress;
+    let detail;
+    if (stage.id === "download") {
+      const parts = snap.jobs.map((row) => {
+        const pct = Math.round(row.progress * 100);
+        let suffix = "";
+        if (row.done) suffix = "（完成）";
+        else if (row.status.tone === "warn") {
+          suffix = row.job.kind === "retry" ? "（重试中）" : "（停滞中）";
+        } else if (row.job.kind === "retry" && row.progress === 0) {
+          suffix = "（等待重试）";
+        }
+        return row.job.label.replace("任务 ", "任务") + " " + pct + "%" + suffix;
+      });
+      detail = parts.join("，");
+    } else if (stage.id === "train") {
+      const info = trainInfo(p);
+      detail = "epoch " + info.epoch + "/5，step " + info.step + "/120，loss " + info.loss;
+    } else if (stage.id === "env" || stage.id === "preprocess" || stage.id === "report") {
+      detail = "步骤 " + Math.min(4, Math.floor(p * 4) + 1) + "/4";
+    } else {
+      detail = "验证集评估中";
+    }
+    return "全局进度 " + (snap.globalProgress * 100).toFixed(1) + "% ｜ " + stage.name + " " +
+      Math.round(p * 100) + "%：" + detail + "。";
   }
 
   function finalMessage() {
-    return "全部下载完成：3/3 文件通过 SHA-256 校验。期间任务 2 遇到过 1 次 HTTP 503 并自动重试成功，任务 3 中途停滞约 4 秒后恢复。";
-  }
-
-  function modeLabel(mode) {
-    return MODES[mode].label;
-  }
-
-  function setMode(mode) {
-    state.mode = mode;
-    for (const btn of el.modeGroup.querySelectorAll("button")) {
-      btn.classList.toggle("active", btn.dataset.mode === mode);
-    }
-    el.modeHint.textContent = MODES[mode].hint;
-    el.chatModePill.textContent = modeLabel(mode);
-    restart();
+    return "复刻实验任务完成：全局 100%。数据集下载 3/3 通过 SHA-256 校验（任务 2 曾遇 1 次 HTTP 503 并自动重试成功，任务 3 中途停滞约 4 秒后恢复）；随后完成数据预处理、5 epochs 模型训练、验证集评估（准确率 0.87）并生成报告与图表。";
   }
 
   function resetFeeds() {
@@ -602,14 +802,12 @@
     el.eventCount.textContent = "0 条";
     el.noteStat.textContent = "0";
     state.chatCount = 0;
-    ensureEmpty(el.eventFeed, "暂无事件");
   }
 
   function updateAt(t) {
     const snap = snapshotAt(t);
-    renderSnapshot(snap, t);
+    renderSnapshot(snap);
 
-    // ground-truth events
     while (state.eventIndex < EVENTS.length && EVENTS[state.eventIndex].t <= t) {
       const ev = EVENTS[state.eventIndex];
       addEvent(ev);
@@ -620,7 +818,6 @@
       EVENTS.slice(0, state.eventIndex).filter((e) => e.tone === "error" || e.tone === "warn").length
     );
 
-    // periodic updates
     if (state.mode === "periodic") {
       while (state.nextPeriodic <= t && state.nextPeriodic < T_END) {
         const tick = state.nextPeriodic;
@@ -629,7 +826,6 @@
       }
     }
 
-    // final summary
     if (t >= T_END && !state.finalSent) {
       state.finalSent = true;
       addChat(finalMessage(), T_END, "final");
@@ -638,10 +834,13 @@
 
   function loop() {
     if (!state.running) return;
-    const t = Math.max(0, Math.min((performance.now() - state.startedAt) / 1000, T_END));
-    state.elapsed = t;
-    updateAt(t);
-    if (t >= T_END) {
+    const now = performance.now();
+    if (!state.lastTs) state.lastTs = now;
+    const dt = Math.min(0.25, (now - state.lastTs) / 1000);
+    state.lastTs = now;
+    state.elapsed = Math.min(T_END, state.elapsed + dt * state.speed);
+    updateAt(state.elapsed);
+    if (state.elapsed >= T_END) {
       state.running = false;
       return;
     }
@@ -651,30 +850,76 @@
   function restart() {
     cancelAnimationFrame(state.raf);
     state.running = true;
-    state.startedAt = performance.now();
     state.elapsed = 0;
+    state.lastTs = 0;
     state.eventIndex = 0;
     state.nextPeriodic = 2.5;
     state.finalSent = false;
     resetFeeds();
     ensureEmpty(el.chatFeed, "等待 Agent 通知…");
+    ensureEmpty(el.eventFeed, "暂无事件");
     updateAt(0);
     state.raf = requestAnimationFrame(loop);
   }
 
+  // Debug/static preview: ?t=21 renders the state at 21s without playing.
+  function seekTo(target) {
+    cancelAnimationFrame(state.raf);
+    state.running = false;
+    state.elapsed = 0;
+    state.lastTs = 0;
+    state.eventIndex = 0;
+    state.nextPeriodic = 2.5;
+    state.finalSent = false;
+    resetFeeds();
+    const end = Math.max(0, Math.min(T_END, Number.isFinite(target) ? target : 0));
+    for (let x = 0; x < end; x += 0.05) {
+      updateAt(Math.min(x, end));
+    }
+    updateAt(end);
+    state.elapsed = end;
+    ensureEmpty(el.chatFeed, "等待 Agent 通知…");
+    ensureEmpty(el.eventFeed, "暂无事件");
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    for (const btn of el.modeGroup.querySelectorAll("button")) {
+      btn.classList.toggle("active", btn.dataset.mode === mode);
+    }
+    el.modeHint.textContent = MODES[mode].hint;
+    el.chatModePill.textContent = MODES[mode].label;
+    restart();
+  }
+
+  function setSpeed(speed) {
+    state.speed = speed;
+    for (const btn of el.speedGroup.querySelectorAll("button")) {
+      btn.classList.toggle("active", Number(btn.dataset.speed) === speed);
+    }
+  }
+
   // init
-  const initialMode = new URLSearchParams(window.location.search).get("mode");
+  const params = new URLSearchParams(window.location.search);
+  const initialMode = params.get("mode");
   if (initialMode && MODES[initialMode]) state.mode = initialMode;
-  buildJobCards();
+  buildStageCards();
   el.modeHint.textContent = MODES[state.mode].hint;
-  el.chatModePill.textContent = modeLabel(state.mode);
+  el.chatModePill.textContent = MODES[state.mode].label;
   for (const btn of el.modeGroup.querySelectorAll("button")) {
     btn.classList.toggle("active", btn.dataset.mode === state.mode);
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
   }
+  for (const btn of el.speedGroup.querySelectorAll("button")) {
+    btn.addEventListener("click", () => setSpeed(Number(btn.dataset.speed)));
+  }
   el.replayBtn.addEventListener("click", restart);
-  // start automatically after first paint
-  setTimeout(restart, 350);
+  const initialT = params.get("t");
+  if (initialT !== null) {
+    setTimeout(() => seekTo(parseFloat(initialT)), 300);
+  } else {
+    setTimeout(restart, 350);
+  }
 })();
 </script>
 </body>
