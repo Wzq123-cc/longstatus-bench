@@ -63,6 +63,9 @@ dsh-longstatus-monitor@0.9.0
 - `ENEEDAUTH` / `need auth`：还没登录，执行 `npm adduser`（或 `npm login`）。
 - `EOTP`：账号开了 2FA，按提示输入验证码，或用 `npm publish --otp=<验证码>`。
 - `E403` 且提示包名已存在：说明发布前名字被别人占了；此时改 `package.json` 的 `name` 后重新发布。
+- 新包首次发布后 registry 里可能出现临时占位版本 `0.0.0-stage`（`stub: true`，描述为 Temporary package placeholder for staged publishing），这是 npm staged publishing 的正常占位；等处理完成后 `dist-tags.latest` 会指向正式版本（本包为 `0.9.0`）。
+- `E409 Cannot publish over previously staged version "0.9.0"`：说明该版本已经发布过；npm 不允许覆盖同一版本号，要发新内容请先提升 `package.json` 的 `version`，不要重复执行同一个版本的 `npm publish`。
+- 发布成功后会打印 `+ dsh-longstatus-monitor@0.9.0`，随后出现该包名即可（首次发布后 registry 元数据可能延迟几十秒到几分钟才可查）。
 - 公司网络/代理导致超时：确认能访问 `https://registry.npmjs.org/`，必要时设置 `npm config set proxy` / `https_proxy` 后重试。
 - 发布成功后短时间内 `npm view` 可能仍显示旧缓存或 404，等几十秒再试。
 
