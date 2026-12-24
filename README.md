@@ -50,12 +50,12 @@ py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek
 py scripts/run_benchmark.py judge --input results/runs_deepseek_all.jsonl --out results/runs_deepseek_all_judged.jsonl --report results/report_deepseek_all_judged.md
 
 # Plugin-intervention arms (deterministic plugin messages + agent prompt variants):
-py scripts/run_benchmark.py run --agents deepseek --prompt plugin_notify --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 1
-py scripts/run_benchmark.py run --agents deepseek --prompt ui_only --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 1
-py scripts/run_benchmark.py run --agents deepseek --prompt hybrid --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 1
+py scripts/run_benchmark.py run --agents deepseek --prompt plugin_notify --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 3
+py scripts/run_benchmark.py run --agents deepseek --prompt ui_only --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 3
+py scripts/run_benchmark.py run --agents deepseek --prompt hybrid --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 3
 ```
 
-`plugin_notify` = deterministic fault notifications only; `ui_only` = deterministic 2-second UI progress plus fault notifications; `hybrid` = deterministic UI progress plus eventful LLM fault reporting. See [`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md).
+`plugin_notify` = deterministic fault notifications only; `ui_only` = deterministic 2-second UI progress plus fault notifications; `hybrid` = deterministic UI progress plus eventful LLM fault reporting. Formal n=3 results: [`docs/RESULTS_PLUGIN_INTERVENTION.md`](docs/RESULTS_PLUGIN_INTERVENTION.md); the earlier n=1 process record is [`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md).
 
 Outputs go to `results/runs.jsonl` and `results/report.md`. Rebuild the report from existing JSONL with:
 
@@ -143,14 +143,14 @@ Spot-check pilot: [`docs/SPOT_CHECK_RESULT_V0.md`](docs/SPOT_CHECK_RESULT_V0.md)
 
 Confirmatory effect test after the demo design was frozen (n=3, 27 episodes; [`docs/RESULTS_FORMAL_TEST.md`](docs/RESULTS_FORMAL_TEST.md)): base proactive mention **16.7%** (0% on the two single-task slow scenarios), eventful **100%** (silence gap ~9s), periodic **100%** with silence gap **3.37s** at ~3.4× base token cost. All variants: 100% task success, 0% misleading success.
 
-Plugin-intervention pilot (n=1, 9 episodes; [`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md)): `plugin_notify` / `ui_only` / `hybrid` all reach 100% event mention and 100% proactive mention with 100% task success. `plugin_notify` (deterministic fault notifications, base agent) keeps ~4.6k LLM tokens and a 9.31s silence gap; `ui_only` (deterministic 2s UI + fault notifications) keeps ~4.6k LLM tokens and cuts silence gap to 2.00s; `hybrid` (2s UI + eventful LLM) uses ~7.3k tokens and reaches a 2.00s silence gap. **These are preliminary simulation results**: plugin messages are generated deterministically from ground-truth timestamps (0.05s delay / 2s interval), not browser-measured latency; n=1 needs a formal repeat.
+Plugin-intervention formal test (n=3, 27 new episodes; [`docs/RESULTS_PLUGIN_INTERVENTION.md`](docs/RESULTS_PLUGIN_INTERVENTION.md)): `plugin_notify` / `ui_only` / `hybrid` all reach 100% event mention and 100% proactive mention with 100% task success and 0% misleading success. `plugin_notify` (deterministic fault notifications, base agent) uses ~4.6k LLM tokens with a 9.42s silence gap; `ui_only` (deterministic 2s UI + fault notifications) uses ~4.6k LLM tokens and cuts silence gap to 2.00s; `hybrid` (2s UI + eventful LLM) uses ~7.3k tokens and reaches a 2.00s silence gap. Against the earlier formal base/eventful/periodic (16.7%/100%/100% proactive; 11.84s/8.96s/3.37s silence gaps; 4.6k/7.3k/15.9k tokens), deterministic plugin notifications match LLM reporting on event coverage without LLM cost. **Caveats**: plugin messages are generated deterministically from ground-truth event timestamps (0.05s delay / 2s interval), so those latency/gap values are constructed, not browser-measured; n=3, one model, no human spot-check in this round; the three control arms were run in the earlier formal batch rather than re-run alongside.
 
 ## Limitations
 
 - Only downloads are covered in the research benchmark v0.1; pip install / git clone / training are planned. The DSH plugin's generic tool alerts are heuristic and are not yet part of the controlled benchmark scenarios.
 - Event mention is measured either with a keyword heuristic or an LLM judge; both are proxies and still need a human-checked subset.
 - Wall-clock timings are short in the offline scenarios; real long-running experiments will be more meaningful.
-- The plugin-intervention pilot is n=1 and drives deterministic plugin messages from ground-truth timestamps; real UI latency and user-perceived quality still need a live plugin evaluation.
+- The plugin-intervention formal test (n=3) drives deterministic plugin messages from ground-truth timestamps; real UI latency, user-perceived quality, and a same-batch six-arm rerun with human spot-check still need to be done.
 - Novelty relative to 2026 work on progress reporting, silent failures, and retries is explicitly narrow: we extend those lines to *time-resolved user-visible status communication for long-running tool execution*, not claim a new broad direction.
 
 ## License

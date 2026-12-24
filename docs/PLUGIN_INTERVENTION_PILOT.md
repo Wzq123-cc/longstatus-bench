@@ -2,6 +2,8 @@
 
 日期：2026-12-24 ｜ 模型：`deepseek-chat`（temperature 0）｜ Judge：`deepseek-chat` ｜ **n=1 pilot**
 
+> **更新：后续已完成 n=3 正式复测，正式结果见 [`RESULTS_PLUGIN_INTERVENTION.md`](RESULTS_PLUGIN_INTERVENTION.md)。本文件保留作为 pilot 过程记录，汇报时请使用正式结果。**
+
 这是把“插件本身”作为干预手段加入 LongStatusBench 后的第一轮 **pilot**（每个格子 1 次，3 场景 × 3 方案 = 9 个 episode）。它不是正式效果测试；数字用于验证评测管线是否接通、方向是否合理。
 
 ## 三个插件干预方案

@@ -68,6 +68,6 @@ py scripts/run_benchmark.py judge --input results/test_all.jsonl --out results/t
 ## 下一步
 
 1. 把分层任务视图/确定性进度卡接入真实 DSH 插件（或本地实时服务），观察真实任务上的表现。
-2. 测“确定性 UI 进度 + 仅故障/里程碑调用 LLM（eventful）”与“周期性 LLM 播报”的体验/成本对比。插件干预已接入 benchmark（`plugin_notify` / `ui_only` / `hybrid`），并完成 n=1 pilot，见 [`PLUGIN_INTERVENTION_PILOT.md`](PLUGIN_INTERVENTION_PILOT.md)；pilot 显示 `ui_only`/`hybrid` 可把最长无更新压到约 2 秒，但仍需 n≥3 正式复测和人工抽检。
+2. 测“确定性 UI 进度 + 仅故障/里程碑调用 LLM（eventful）”与“周期性 LLM 播报”的体验/成本对比。插件干预已接入 benchmark（`plugin_notify` / `ui_only` / `hybrid`）；n=3 正式复测见 [`RESULTS_PLUGIN_INTERVENTION.md`](RESULTS_PLUGIN_INTERVENTION.md)（早期过程见 [`PLUGIN_INTERVENTION_PILOT.md`](PLUGIN_INTERVENTION_PILOT.md)）。`ui_only`/`hybrid` 可把最长无更新压到约 2 秒，但仍需人工抽检、同批六臂重跑和真实 UI 延迟测量。
 3. 若要做更正式的结论，增加重复次数（n≥5）、模型数和本轮抽检。
 4. 自动监视的非下载工具失败/停滞/重试告警已接入 DSH 插件（启发式检测 + toast/面板提示），后续需要真实长任务用户研究或接入 benchmark 进行独立评估。

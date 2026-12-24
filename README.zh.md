@@ -46,7 +46,14 @@ py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek
 
 # 用 LLM judge 重新判定事件提及指标（同样需要 DEEPSEEK_API_KEY）
 py scripts/run_benchmark.py judge --input results/runs_deepseek_all.jsonl --out results/runs_deepseek_all_judged.jsonl --report results/report_deepseek_all_judged.md
+
+# 插件干预组（确定性插件消息 + agent prompt 变体）：
+py scripts/run_benchmark.py run --agents deepseek --prompt plugin_notify --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 3
+py scripts/run_benchmark.py run --agents deepseek --prompt ui_only --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 3
+py scripts/run_benchmark.py run --agents deepseek --prompt hybrid --scenarios slow_retry_503_then_ok,slow_stall_then_ok,multi_parallel --runs 3
 ```
+
+`plugin_notify` = 确定性故障通知；`ui_only` = 确定性 2 秒 UI 进度 + 故障通知；`hybrid` = 确定性 UI 进度 + eventful LLM 故障汇报。正式 n=3 结果见 [`docs/RESULTS_PLUGIN_INTERVENTION.md`](docs/RESULTS_PLUGIN_INTERVENTION.md)，早期 n=1 过程记录见 [`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md)。
 
 输出：`results/runs.jsonl` 和 `results/report.md`。可用如下命令重新生成报告：
 
@@ -68,7 +75,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 **DSH 插件（v0.6.0，自动按项目/会话监视 + 非下载工具告警）：** [`dsh-plugin/`](dsh-plugin/) 是真正的 host 插件，**安装启用后即在每个项目/会话中自动生效**，不需要专门调用工具，也不需要提示词。它监听所有实时会话的 `session/event`（turn/step/工具调用/todo 计划/错误），并注入浮窗 + 全屏面板：有 todo 计划时显示 `x/y`、当前子任务和粗略 ETA；没有计划时显示当前工具动作与已用时间；面板列出所有项目/会话及事件时间线。对**非下载的长任务**，现在会主动提示工具失败、长时间无结果（默认 15 秒的启发式停滞）和重试（失败后再次用相同工具和参数），通过 toast、浮窗圆点变色、告警卡片和事件时间线展示；恢复时也会提示。系统提示要求 agent 对多步骤任务先写 `todo_write` 计划，并主动汇报非下载长任务的失败/停滞/重试。可选的 `longstatus_*` 下载工具（真实 HTTP(S) 下载、重试、停滞检测、SHA-256 校验，支持自定义 headers、持久化 cookies、HTTP(S)/SOCKS5 代理与环境变量自动选择、同一目标并发保护、HTTP Range 续传）仍保留用于文件任务。**已在真实 DSH 进程内验证自动模式**：没有调用任何 `longstatus_*` 工具，插件就自动捕获了当前会话标题、工作目录、正在执行的 `ops_bash` 调用，以及本轮 `todo_write` 计划，浮窗显示 `2/4` 和当前子任务。Node 测试（18 项）与浏览器 e2e 覆盖会话监视、通用工具告警、浮窗、面板、下载工具、代理、SOCKS5、持久 Cookie、并发保护和断点续传（`cd dsh-plugin && node --test test/*.test.mjs`）。更新流程：重启 DSH 或在插件页关闭/重新启用（HMR 重载 host 代码），再刷新 DSH 页面加载新 widget 脚本。见 [`dsh-plugin/README.md`](dsh-plugin/README.md)。
 
-插件干预 pilot（n=1，9 个 episode；[`docs/PLUGIN_INTERVENTION_PILOT.md`](docs/PLUGIN_INTERVENTION_PILOT.md)）：`plugin_notify` / `ui_only` / `hybrid` 的事件提及率和主动提及率均为 100%，任务成功率 100%。`plugin_notify`（确定性故障通知 + base agent）约 4.6k LLM tokens、最长无更新 9.31s；`ui_only`（确定性 2 秒 UI + 故障通知）约 4.6k tokens、2.00s；`hybrid`（2 秒 UI + eventful LLM）约 7.3k tokens、2.00s。**这是初步模拟结果**：插件消息按真值事件时间戳确定性生成（0.05s 延迟 / 2s 间隔），不是浏览器实测延迟，且 n=1 需要正式复测。
+插件干预正式复测（n=3，27 个新 episode；[`docs/RESULTS_PLUGIN_INTERVENTION.md`](docs/RESULTS_PLUGIN_INTERVENTION.md)）：`plugin_notify` / `ui_only` / `hybrid` 的事件提及率、主动提及率、任务成功率均为 100%，误导性成功 0%。`plugin_notify`（确定性故障通知 + base agent）约 4.6k LLM tokens、最长无更新 9.42s；`ui_only`（确定性 2 秒 UI + 故障通知）约 4.6k tokens、2.00s；`hybrid`（2 秒 UI + eventful LLM）约 7.3k tokens、2.00s。与早先正式 base/eventful/periodic（主动提及率 16.7%/100%/100%；最长无更新 11.84s/8.96s/3.37s；tokens 4.6k/7.3k/15.9k）相比，确定性插件通知在事件覆盖上达到与 LLM 汇报相同的水平，且不增加 LLM 成本。**注意**：插件消息按真值事件时间戳确定性生成（0.05s 延迟 / 2s 间隔），这些延迟和无更新间隔是构造值，不是浏览器实测；本轮 n=3、单模型、未做人工抽检；三个对照方案来自早先正式批次，并非本次同批重跑。
 
 ## 场景（v0.1）
 
