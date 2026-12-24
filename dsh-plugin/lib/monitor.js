@@ -594,6 +594,59 @@ export class SessionMonitor {
     const currentToolElapsedMs = currentTool ? Math.max(0, now - currentTool.startedAt) : null
     const etaSeconds = this._todoEtaSeconds(state, items, now)
     const percent = total > 0 ? completed / total : null
+
+    // Automatic fallback progress for sessions without a todo plan. It counts
+    // observed tool steps plus one "current / wrap-up" step, so the widget can
+    // always show an x/y estimate. This is explicitly labelled as estimated
+    // (not an agent-authored plan) and never uses future knowledge.
+    let fallbackPlan = null
+    if (state.turnStartedAt != null || state.tools.length > 0 || state.status === 'running') {
+      const runningTools = state.tools.filter((tool) => tool.status === 'running')
+      const finishedTools = state.tools.filter((tool) => tool.status !== 'running').length
+      const autoItems = state.tools.map((tool) => ({
+        content: tool.action,
+        status: tool.status === 'running' ? 'in_progress' : tool.status === 'error' ? 'error' : 'completed',
+        elapsedMs: tool.status === 'running' ? Math.max(0, now - tool.startedAt) : null,
+      }))
+      let autoCompleted
+      let autoTotal
+      let autoInProgress
+      if (state.status === 'running') {
+        if (runningTools.length === 0) {
+          autoItems.push({
+            content: state.tools.length === 0 ? '处理任务中…' : '整理结果（等待下一步）',
+            status: 'in_progress',
+            elapsedMs: state.lastAssistantAt ? Math.max(0, now - state.lastAssistantAt) : null,
+          })
+        }
+        autoCompleted = finishedTools
+        autoTotal = finishedTools + Math.max(runningTools.length, 1)
+        autoInProgress = Math.max(runningTools.length, 1)
+      } else {
+        if (!autoItems.length) {
+          autoItems.push({ content: '本轮任务', status: 'completed', elapsedMs: null })
+        } else {
+          autoItems.push({ content: '整理结果（本轮结束）', status: 'completed', elapsedMs: null })
+        }
+        autoCompleted = autoItems.length
+        autoTotal = autoItems.length
+        autoInProgress = 0
+      }
+      const autoCurrent = autoItems.find((item) => item.status === 'in_progress') || null
+      fallbackPlan = {
+        source: 'auto',
+        label: '自动步骤',
+        total: autoTotal,
+        completed: autoCompleted,
+        inProgress: autoInProgress,
+        pending: Math.max(0, autoTotal - autoCompleted - autoInProgress),
+        percent: autoTotal > 0 ? autoCompleted / autoTotal : null,
+        current: autoCurrent ? { content: autoCurrent.content, elapsedMs: autoCurrent.elapsedMs } : null,
+        etaSeconds: null,
+        items: autoItems,
+      }
+    }
+
     let currentAction = '空闲'
     if (state.status === 'running') {
       currentAction = currentTool ? currentTool.action : '模型处理中…'
@@ -630,6 +683,7 @@ export class SessionMonitor {
         etaSeconds,
         items,
       },
+      fallbackPlan,
       progress: percent,
     }
   }

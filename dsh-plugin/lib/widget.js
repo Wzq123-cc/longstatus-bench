@@ -140,6 +140,7 @@
   function todoBadge(status) {
     if (status === "completed") return { label: "已完成", tone: "ok" };
     if (status === "in_progress") return { label: "进行中", tone: "info" };
+    if (status === "error") return { label: "失败", tone: "error" };
     return { label: "等待中", tone: "muted" };
   }
 
@@ -314,9 +315,12 @@
       var current = data.currentSession;
       var sessions = data.sessions || [];
       var rows = 0;
-      if (current && current.todo && current.todo.items && current.todo.items.length) {
-        var items = current.todo.items.slice().sort(function (a, b) {
-          var order = { in_progress: 0, pending: 1, completed: 2 };
+      var plan = current && current.todo && current.todo.total > 0
+        ? current.todo
+        : (current && current.fallbackPlan && current.fallbackPlan.total > 0 ? current.fallbackPlan : null);
+      if (plan && plan.items && plan.items.length) {
+        var items = plan.items.slice().sort(function (a, b) {
+          var order = { in_progress: 0, error: 1, pending: 1, completed: 2 };
           var ao = order[a.status] !== undefined ? order[a.status] : 3;
           var bo = order[b.status] !== undefined ? order[b.status] : 3;
           return ao - bo;
@@ -348,6 +352,10 @@
       var alerts = data.alerts || [];
       var activeCount = Number(data.activeSessionCount || 0);
       var todo = current && current.todo ? current.todo : null;
+      var plan = todo && todo.total > 0
+        ? todo
+        : (current && current.fallbackPlan && current.fallbackPlan.total > 0 ? current.fallbackPlan : null);
+      var isAutoPlan = Boolean(plan && plan.source === "auto");
       var tools = current && current.turnTools ? current.turnTools : {};
       var stepsDone = Number((tools.done || 0) + (tools.failed || 0));
       var stepsRunning = Number(tools.running || 0);
@@ -373,13 +381,13 @@
         : recentWarn
           ? "#d97706"
           : (activeCount > 0 ? "#16a34a" : (current ? "#6b7280" : "#9ca3af"));
-      if (current && todo && todo.total > 0) {
-        pillText.textContent = "任务监视 · " + todo.completed + "/" + todo.total +
+      if (current && plan) {
+        pillText.textContent = "任务监视 · " + plan.completed + "/" + plan.total +
           (current.status === "running" && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined
             ? " · " + fmtTimer(current.turnElapsedMs)
             : "");
       } else if (current && current.status === "running") {
-        pillText.textContent = "任务监视 · " + stepsDone + "步 · " + fmtTimer(current.turnElapsedMs);
+        pillText.textContent = "任务监视 · " + fmtTimer(current.turnElapsedMs);
       } else {
         pillText.textContent = "任务监视";
       }
@@ -391,9 +399,9 @@
         projectLine.textContent = "自动监听所有 DSH 项目";
       }
 
-      if (current && todo && todo.total > 0) {
-        countBig.textContent = todo.completed + " / " + todo.total;
-        countLabel.textContent = "已完成子任务";
+      if (current && plan) {
+        countBig.textContent = plan.completed + " / " + plan.total;
+        countLabel.textContent = isAutoPlan ? "自动步骤（未写 todo）" : "已完成子任务";
       } else if (current) {
         countBig.textContent = String(stepsDone);
         countLabel.textContent = "本轮已完成步骤";
@@ -405,17 +413,17 @@
       if (!current) {
         currentLine.textContent = "暂无活动中的会话";
         actionLine.textContent = "";
-      } else if (todo && todo.current) {
-        currentLine.textContent = "当前子任务：" + todo.current.content;
+      } else if (plan && plan.current) {
+        currentLine.textContent = (isAutoPlan ? "当前步骤：" : "当前子任务：") + plan.current.content;
         if (current.status === "running") {
           actionLine.textContent = current.currentTool
             ? "正在执行：" + current.currentTool.action + " · 已用 " + fmtDuration(current.currentTool.elapsedMs)
-            : "模型处理中…";
+            : (isAutoPlan ? "等待下一步…" : "模型处理中…");
         } else {
-          actionLine.textContent = "本轮已结束，子任务尚未全部完成";
+          actionLine.textContent = isAutoPlan ? "" : "本轮已结束，子任务尚未全部完成";
         }
-      } else if (todo && todo.total > 0 && todo.completed === todo.total) {
-        currentLine.textContent = "全部子任务完成";
+      } else if (plan && plan.completed >= plan.total) {
+        currentLine.textContent = isAutoPlan ? "本轮步骤已处理完" : "全部子任务完成";
         actionLine.textContent = current.status === "running" ? "本轮收尾中…" : "";
       } else if (current.status === "running") {
         currentLine.textContent = "当前：" + current.currentAction;
@@ -441,9 +449,9 @@
       }
 
       cardBar.classList.remove("indeterminate");
-      if (current && todo && todo.total > 0) {
-        cardBarFill.style.width = ((Number(todo.percent) || 0) * 100).toFixed(1) + "%";
-        cardBarFill.style.background = todo.completed >= todo.total ? "#16a34a" : "#111827";
+      if (current && plan) {
+        cardBarFill.style.width = ((Number(plan.percent) || 0) * 100).toFixed(1) + "%";
+        cardBarFill.style.background = plan.completed >= plan.total ? "#16a34a" : "#111827";
       } else if (current && current.status === "running") {
         cardBar.classList.add("indeterminate");
         cardBarFill.style.width = "";
@@ -460,9 +468,14 @@
         if (current.status === "running" && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined) {
           parts.push("本轮用时 " + fmtDuration(current.turnElapsedMs));
         }
-        parts.push("已完成 " + stepsDone + " 步" +
-          (stepsRunning > 0 ? "（进行中 " + stepsRunning + "）" : ""));
-        if (todo && todo.total > 0) parts.push("预计剩余 " + fmtEta(todo.etaSeconds));
+        if (plan && isAutoPlan) {
+          parts.push("自动步骤 " + plan.completed + "/" + plan.total + "（估算）");
+          if (stepsRunning > 0) parts.push("当前进行中 " + stepsRunning);
+        } else {
+          parts.push("已完成 " + stepsDone + " 步" +
+            (stepsRunning > 0 ? "（进行中 " + stepsRunning + "）" : ""));
+          if (plan) parts.push("预计剩余 " + fmtEta(plan.etaSeconds));
+        }
         if (activeCount > 1) parts.push("活动会话 " + activeCount);
         metaLine.textContent = parts.join(" · ") + " · 点「全部任务」看详情";
       }
@@ -496,11 +509,15 @@
       if (session.goal) wrap.appendChild(mk("div", "dsh-ls-goal", "目标：" + session.goal));
 
       var todo = session.todo || {};
+      var plan = todo.total > 0
+        ? todo
+        : (session.fallbackPlan && session.fallbackPlan.total > 0 ? session.fallbackPlan : null);
+      var isAuto = Boolean(plan && plan.source === "auto");
       var bar = mk("div", "dsh-ls-bar");
       var fill = mk("i");
-      if (todo.total > 0) {
-        fill.style.width = ((Number(todo.percent) || 0) * 100).toFixed(1) + "%";
-        fill.style.background = todo.completed >= todo.total ? "#16a34a" : "#111827";
+      if (plan) {
+        fill.style.width = ((Number(plan.percent) || 0) * 100).toFixed(1) + "%";
+        fill.style.background = plan.completed >= plan.total ? "#16a34a" : "#111827";
       } else if (session.status === "running") {
         bar.classList.add("indeterminate");
         fill.style.background = "#111827";
@@ -520,9 +537,11 @@
       }
       parts.push("已完成 " + stepsDone + " 步" +
         (stepsRunning > 0 ? "（进行中 " + stepsRunning + "）" : ""));
-      if (todo.total > 0) {
-        parts.push("子任务 " + todo.completed + "/" + todo.total);
-        parts.push("预计剩余 " + fmtEta(todo.etaSeconds));
+      if (plan && isAuto) {
+        parts.push("自动步骤 " + plan.completed + "/" + plan.total + "（估算）");
+      } else if (plan) {
+        parts.push("子任务 " + plan.completed + "/" + plan.total);
+        parts.push("预计剩余 " + fmtEta(plan.etaSeconds));
       } else {
         parts.push("暂无 todo 计划");
       }
@@ -539,10 +558,13 @@
         wrap.appendChild(mk("div", "dsh-ls-action", "本轮已结束，计划尚未全部完成"));
       }
 
-      if (todo.total > 0) {
-        wrap.appendChild(todoRows(todo.items || []));
+      if (plan) {
+        wrap.appendChild(todoRows(plan.items || []));
+        if (isAuto) {
+          wrap.appendChild(mk("div", "dsh-ls-meta", "未写 todo：x/y 为自动估算（已处理工具步骤 + 当前/收尾步骤），不是 agent 计划；写 todo 后显示真实子任务和 ETA。"));
+        }
       } else {
-        wrap.appendChild(mk("div", "dsh-ls-meta", "暂无 todo 计划：显示本轮已完成步骤、当前动作和计时；agent 写 todo 计划后可显示 x/y、子任务列表和 ETA。"));
+        wrap.appendChild(mk("div", "dsh-ls-meta", "暂无 todo 计划，也暂无可计数的步骤；当前动作仍会被自动监视。"));
       }
       return wrap;
     }
@@ -595,12 +617,23 @@
       mBody.textContent = "";
 
       var totals = data.totals || {};
+      var currentPlan = current
+        ? (current.todo && current.todo.total > 0
+            ? current.todo
+            : (current.fallbackPlan && current.fallbackPlan.total > 0 ? current.fallbackPlan : null))
+        : null;
       var summaryParts = [
         "会话 " + Number(totals.sessions || sessions.length),
         "进行中 " + Number(data.activeSessionCount || 0),
       ];
       if (Number(totals.todos || 0) > 0) {
         summaryParts.push("子任务 " + Number(totals.completed || 0) + "/" + Number(totals.todos || 0));
+      } else if (currentPlan) {
+        summaryParts.push(
+          currentPlan.source === "auto"
+            ? "自动步骤 " + currentPlan.completed + "/" + currentPlan.total + "（估算）"
+            : "子任务 " + currentPlan.completed + "/" + currentPlan.total
+        );
       } else if (current) {
         var currentTools = current.turnTools || {};
         summaryParts.push("本轮已完成步骤 " + Number((currentTools.done || 0) + (currentTools.failed || 0)));

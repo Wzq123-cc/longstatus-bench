@@ -107,6 +107,7 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.match(mock.prompts[0].text(), /longstatus_start_download/)
     assert.match(mock.prompts[0].text(), /todo_write/)
     assert.match(mock.prompts[0].text(), /非下载/)
+    assert.match(mock.prompts[0].text(), /强制计划规则/)
     assert.ok(mock.prompts[0].text().includes('主动'))
 
     const widgetRoute = mock.routes.find((route) => route.path === '/dsh-longstatus/widget.js')
