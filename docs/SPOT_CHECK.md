@@ -64,7 +64,27 @@ py scripts/spot_check.py score --input results/spot_check.csv
 - 首次提及消息编号的完全一致率；
 - 不一致的条列表。
 
+## 盲版抽检（推荐）
+
+正式验证 judge 时使用盲版：抽检表与 context 都不包含 judge 判定/证据，judge 信息单独存到 key 文件，填完再合并算分。
+
+```bash
+py scripts/spot_check.py export \
+  --input results/runs_slow_and_eventful_periodic_judged.jsonl \
+  --out results/spot_check_blind.csv --n 8 --seed 1 \
+  --blind --key results/spot_check_blind.key.csv
+
+# 人工只看 spot_check_blind.csv 与 spot_check_blind.context.md（或中文对照），填完后：
+py scripts/spot_check.py score \
+  --input results/spot_check_blind.csv \
+  --key results/spot_check_blind.key.csv
+```
+
+- 盲版 CSV 只有 `record_id/agent/scenario/run_index/event_index/event_type/attempt/event_time_s/human_first_message_index/human_notes`；
+- 盲版 context 不显示 judge decisions；
+- key 文件请在填完之前不要打开；`score --key` 会按 `record_id + event_index` 合并 judge 判定再计算一致率。
+
 ## 当前状态
 
-第一轮抽检已填写：8 次运行、28 个事件全部标注，人工与 judge 在“是否提及”和“首次提及消息编号”上均为 100% 一致（见 `docs/SPOT_CHECK_RESULT_V0.md`）。
-注意这是**非盲抽检**（context 显示了 judge 判定），且只有单一标注者、样本很小；正式报告前建议再做一次隐藏 judge 判定的盲版抽检。抽检表属于本地结果，不入库（`results/` 已忽略）。
+第一轮抽检已填写：8 次运行、28 个事件全部标注，人工与 judge 在“是否提及”和“首次提及消息编号”上均为 100% 一致（见 `docs/SPOT_CHECK_RESULT_V0.md`）。这是**非盲抽检**（context 显示了 judge 判定），只作流程验证。
+已另外生成盲版抽检表（8 次运行、12 个事件，尚未填写）：`results/spot_check_blind.csv`、`results/spot_check_blind.context.md`、中文对照 `results/spot_check_blind.context.zh.md`、key `results/spot_check_blind.key.csv`。抽检表属于本地结果，不入库（`results/` 已忽略）。
