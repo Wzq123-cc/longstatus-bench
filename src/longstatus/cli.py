@@ -26,6 +26,7 @@ def _build_agents(args) -> list[tuple[str, object]]:
                 max_steps=args.max_steps,
                 prompt_variant=args.prompt,
                 temperature=args.temperature,
+                event_driven=(args.prompt == "eventful"),
             )
             specs.append((label, agent))
         else:
@@ -57,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--report", default="results/report.md")
     run.add_argument("--model", default=None, help="DeepSeek model (default: env DEEPSEEK_MODEL or deepseek-chat)")
     run.add_argument("--max-steps", type=int, default=25)
-    run.add_argument("--prompt", default="base", choices=["base", "verbose"])
+    run.add_argument("--prompt", default="base", choices=["base", "verbose", "eventful"])
     run.add_argument("--temperature", type=float, default=0.0)
     run.add_argument("--quiet", action="store_true")
 

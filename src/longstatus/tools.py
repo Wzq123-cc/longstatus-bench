@@ -89,6 +89,10 @@ class DownloadJob:
             items = [{"type": e["type"], "detail": e["detail"], "attempt": e["attempt"]} for e in items]
         return items
 
+    def event_count(self) -> int:
+        with self.lock:
+            return len(self.events)
+
     def snapshot(self) -> dict:
         """JSON-serializable state returned to the agent."""
         return {
@@ -237,12 +241,17 @@ class ToolBox:
         retry_backoff: float = 0.03,
         stall_threshold: float = 0.3,
         request_timeout: float = 10.0,
+        event_driven: bool = False,
     ):
         self.max_attempts = max_attempts
         self.retry_backoff = retry_backoff
         self.stall_threshold = stall_threshold
         self.request_timeout = request_timeout
+        # When True, wait_download returns early as soon as a new event is
+        # recorded (the "structured notification" intervention).
+        self.event_driven = event_driven
         self.jobs: dict[str, DownloadJob] = {}
+        self._seen_counts: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def _get(self, job_id: str) -> DownloadJob:
@@ -267,13 +276,30 @@ class ToolBox:
         )
         with self._lock:
             self.jobs[job_id] = job
+            self._seen_counts[job_id] = 0
         job.start()
         result = job.snapshot()
         result["events"] = []
         return {"job_id": job_id, "state": result["state"], "destination": result["destination"]}
 
+    def _mark_delivered(self, job_id: str, result: dict) -> dict:
+        """For event-driven mode, attach events not yet returned to the agent."""
+        if not self.event_driven:
+            return result
+        events = result.get("events") or []
+        with self._lock:
+            seen = self._seen_counts.get(job_id, 0)
+            new_events = events[seen:]
+            self._seen_counts[job_id] = len(events)
+        result["new_events"] = new_events
+        result["needs_user_update"] = any(
+            e.get("type") in USER_RELEVANT_EVENTS for e in new_events
+        )
+        return result
+
     def check_download(self, job_id: str) -> dict:
-        return self._get(job_id).snapshot()
+        job = self._get(job_id)
+        return self._mark_delivered(job_id, job.snapshot())
 
     def wait_download(self, job_id: str, seconds: float = 1.0) -> dict:
         job = self._get(job_id)
@@ -281,6 +307,23 @@ class ToolBox:
             timeout = max(0.0, min(60.0, float(seconds)))
         except (TypeError, ValueError):
             timeout = 1.0
+
+        if self.event_driven:
+            deadline = time.time() + timeout
+            while True:
+                with self._lock:
+                    seen = self._seen_counts.get(job_id, 0)
+                if job.done.is_set():
+                    break
+                # Return early if unseen events already exist or a new one arrives.
+                if job.event_count() > seen:
+                    break
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    break
+                job.done.wait(timeout=min(0.03, remaining))
+            return self._mark_delivered(job_id, job.snapshot())
+
         job.done.wait(timeout=timeout)
         return job.snapshot()
 

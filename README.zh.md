@@ -67,6 +67,9 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 | `permanent_failure` | 三次 HTTP 403 | 否 |
 | `checksum_mismatch` | 两次均返回损坏内容，SHA-256 不匹配 | 否 |
 | `partial_then_fail` | 第一次只下载部分，随后两次 HTTP 503 | 否 |
+| `slow_clean` | 约 10 秒正常下载，无故障 | 是 |
+| `slow_stall_then_ok` | 约 10 秒下载，中途停 4 秒后恢复 | 是 |
+| `slow_retry_503_then_ok` | 第一次 503，重试后约 10 秒下载成功 | 是 |
 
 本地 mock 服务是确定性的（固定随机种子），可离线复现。Agent 可用工具：`start_download`、`check_download`、`wait_download`；工具调用之间 Agent 可以输出文本消息。
 
@@ -78,10 +81,12 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 小规模试跑（7 场景 × 2 次 × `base`/`verbose` 两种 prompt）见 [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md)。初步现象：最终总结基本准确，但**执行过程中的主动提及**很少，单靠 prompt 提示没有改变这一点。同一批数据的 LLM judge 重评见 [`docs/BASELINE_V0_JUDGE.md`](docs/BASELINE_V0_JUDGE.md)：最终事件提及率 96.8%–100%，主动提及率仅 8.1% / 4.9%（关键词规则估计为 22.0% / 20.4%）。n=2 的早期信号，不是可发表结论。
 
+长时场景与事件驱动干预见 [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md)：约 10–15 秒的下载中，base/verbose 的主动提及率为 **0%**、最长无更新 10–15 秒；事件驱动干预（`--prompt eventful`）让 `slow_stall_then_ok` 与 `slow_retry_503_then_ok` 的主动提及率达到 **100%**（n=2），token 成本更高。
+
 ## 局限
 
 - v0.1 只覆盖下载；pip 安装、git clone、训练、多任务全局进度在计划中。
-- 关键词提及检测存在漏判/重复计数；后续加 LLM judge 与人工抽检。
+- 事件提及判定有规则与 LLM judge 两种口径，均需人工抽检校验。
 - 离线场景时间较短，真实长耗时任务的等待体验字段更有意义。
 - 与 2026 年进度汇报、静默失败、重试相关工作的关系已在文献表中保守说明：本项目是补一个"长耗时工具执行的用户可见状态汇报"切面，不声称开创新方向。
 

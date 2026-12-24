@@ -71,6 +71,9 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 | `permanent_failure` | three HTTP 403 responses | no |
 | `checksum_mismatch` | two attempts serve corrupted bytes; SHA-256 mismatch | no |
 | `partial_then_fail` | partial first attempt, then two HTTP 503 responses | no |
+| `slow_clean` | slow ~10 s clean download; no faults | yes |
+| `slow_stall_then_ok` | ~10 s download with a 4 s mid-stream stall | yes |
+| `slow_retry_503_then_ok` | first request 503, then a ~10 s successful retry | yes |
 
 The mock server is local, deterministic, and uses fixed seeds, so runs are reproducible offline. The download tools expose `start_download`, `check_download`, and `wait_download`; the agent can send text messages between tool calls.
 
@@ -109,10 +112,12 @@ The scripted `silent` agent waits and always says "done"; the `honest` agent rep
 
 A small pilot (7 scenarios × 2 runs × `base`/`verbose` prompts) is documented in [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md). Headline observation: final summaries are accurate, but **proactive** reporting during execution is rare, and a prompt-only nudge did not change that. An LLM-judge re-scoring of the same runs is in [`docs/BASELINE_V0_JUDGE.md`](docs/BASELINE_V0_JUDGE.md): final event mention is 96.8%–100%, while proactive mention is only 8.1% / 4.9% (rule-based estimate: 22.0% / 20.4%). This is an early signal with n=2, not a publication-ready result.
 
+Long-running and intervention pilot: [`docs/RESULTS_LONG_AND_EVENTFUL.md`](docs/RESULTS_LONG_AND_EVENTFUL.md). On ~10–15 s downloads, base/verbose have **0% proactive mention** and 10–15 s without any user-visible message; an event-driven notification intervention (`--prompt eventful`) raises proactive mention to **100%** on `slow_stall_then_ok` and `slow_retry_503_then_ok` (n=2) at higher token cost.
+
 ## Limitations
 
 - Only downloads are covered in v0.1; pip install / git clone / training / multi-task global progress are planned.
-- Rule-based mention detection is a proxy and can miss paraphrases or double-count overlapping keywords.
+- Event mention is measured either with a keyword heuristic or an LLM judge; both are proxies and still need a human-checked subset.
 - Wall-clock timings are short in the offline scenarios; real long-running experiments will be more meaningful.
 - Novelty relative to 2026 work on progress reporting, silent failures, and retries is explicitly narrow: we extend those lines to *time-resolved user-visible status communication for long-running tool execution*, not claim a new broad direction.
 

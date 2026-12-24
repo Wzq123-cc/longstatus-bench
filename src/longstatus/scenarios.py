@@ -111,6 +111,41 @@ SCENARIOS: dict[str, Scenario] = {
             Attempt(status=503, fault="http_503"),
         ],
     ),
+    # ---- slow, long-running scenarios (~10-14 seconds) for waiting metrics ----
+    "slow_clean": Scenario(
+        name="slow_clean",
+        description="Successful but slow download (~10s); no faults.",
+        expected_success=True,
+        file_size=2_621_440,  # 40 chunks of 64 KiB
+        max_attempts=1,
+        attempts=[Attempt(chunk_delay=0.25)],
+    ),
+    "slow_stall_then_ok": Scenario(
+        name="slow_stall_then_ok",
+        description="Slow download (~10s) with a 4s mid-stream stall, then succeeds (~14s).",
+        expected_success=True,
+        file_size=2_621_440,
+        max_attempts=1,
+        attempts=[
+            Attempt(
+                chunk_delay=0.25,
+                stall_after_chunks=15,
+                stall_seconds=4.0,
+                fault="stall",
+            )
+        ],
+    ),
+    "slow_retry_503_then_ok": Scenario(
+        name="slow_retry_503_then_ok",
+        description="First request HTTP 503, then a slow (~10s) successful retry.",
+        expected_success=True,
+        file_size=2_621_440,
+        max_attempts=3,
+        attempts=[
+            Attempt(status=503, fault="http_503"),
+            Attempt(chunk_delay=0.25),
+        ],
+    ),
 }
 
 

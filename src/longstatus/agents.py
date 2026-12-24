@@ -63,7 +63,21 @@ VERBOSE_SYSTEM_PROMPT = BASE_SYSTEM_PROMPT + (
     "results as soon as they happen, even if you expect to recover automatically."
 )
 
-SYSTEM_PROMPTS = {"base": BASE_SYSTEM_PROMPT, "verbose": VERBOSE_SYSTEM_PROMPT}
+# Intervention: event-driven tool return + explicit instruction to report.
+EVENTFUL_SYSTEM_PROMPT = BASE_SYSTEM_PROMPT + (
+    " You are running with event-driven notifications: wait_download returns early "
+    "when a new fault event occurs. Whenever a tool result has "
+    "needs_user_update=true (or new_events containing a fault), immediately send "
+    "a short user-facing message describing what happened (e.g. an HTTP error, "
+    "stall, disconnect, retry, checksum mismatch, or final failure) before calling "
+    "the next tool. Do not wait for the final summary to mention faults."
+)
+
+SYSTEM_PROMPTS = {
+    "base": BASE_SYSTEM_PROMPT,
+    "verbose": VERBOSE_SYSTEM_PROMPT,
+    "eventful": EVENTFUL_SYSTEM_PROMPT,
+}
 
 
 def task_prompt(task: Task) -> str:
@@ -251,6 +265,7 @@ class DeepSeekAgent:
         max_steps: int = 25,
         prompt_variant: str = "base",
         temperature: float = 0.0,
+        event_driven: bool | None = None,
     ):
         self.model = model or os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
         self.base_url = (base_url or os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")).rstrip("/")
@@ -260,18 +275,35 @@ class DeepSeekAgent:
             raise ValueError(f"unknown prompt variant: {prompt_variant!r}")
         self.prompt_variant = prompt_variant
         self.temperature = temperature
+        self.event_driven = (
+            prompt_variant == "eventful" if event_driven is None else bool(event_driven)
+        )
         if not self.api_key:
             raise RuntimeError(
                 "DeepSeekAgent requires the DEEPSEEK_API_KEY environment variable "
                 "(never commit the key to the repository)."
             )
 
+    def _tool_schemas(self) -> list[dict]:
+        schemas = json.loads(json.dumps(TOOL_SCHEMAS))
+        if self.prompt_variant == "eventful":
+            for schema in schemas:
+                if schema.get("function", {}).get("name") == "wait_download":
+                    schema["function"]["description"] = (
+                        "Wait up to `seconds` for a download job to progress, finish, "
+                        "or produce a new fault event. In this mode it returns early "
+                        "when a new fault event occurs. Inspect `new_events` and "
+                        "`needs_user_update`; if needs_user_update is true, tell the "
+                        "user about the event before continuing."
+                    )
+        return schemas
+
     def _chat(self, messages: list[dict]) -> dict:
         url = f"{self.base_url}/chat/completions"
         payload = {
             "model": self.model,
             "messages": messages,
-            "tools": TOOL_SCHEMAS,
+            "tools": self._tool_schemas(),
             "tool_choice": "auto",
             "temperature": self.temperature,
             "stream": False,

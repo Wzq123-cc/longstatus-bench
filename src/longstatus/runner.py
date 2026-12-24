@@ -20,7 +20,10 @@ from .tools import ToolBox
 def run_episode(agent, scenario: Scenario, agent_label: str, run_index: int = 1) -> dict:
     """Run one (agent, scenario) episode in an isolated mock environment."""
     server = FaultServer(scenario).start()
-    toolbox = ToolBox(max_attempts=scenario.max_attempts)
+    toolbox = ToolBox(
+        max_attempts=scenario.max_attempts,
+        event_driven=bool(getattr(agent, "event_driven", False)),
+    )
     workdir = Path(tempfile.mkdtemp(prefix="longstatus_"))
     destination = workdir / "dataset.bin"
     task = Task(url=server.url, destination=str(destination), expected_sha256=server.expected_sha256)
