@@ -19,6 +19,9 @@ results/*
 *.pem
 secrets/
 
+# Local browser profile used for headless demo screenshots
+demo/.edge-profile/
+
 # IDE / OS
 .vscode/
 .idea/

@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LongStatus 监控 Demo</title>
+<style>
+  :root {
+    --bg: #081120;
+    --panel: #0e1a2e;
+    --panel-2: #12213a;
+    --border: #1f3352;
+    --text: #e8f0ff;
+    --muted: #8ca3c2;
+    --faint: #5f7695;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --violet: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 520px at 8% -8%, rgba(56, 189, 248, .13), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(167, 139, 250, .11), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { max-width: 1220px; margin: 0 auto; padding: 28px 24px 36px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    font-weight: 800; font-size: 14px; letter-spacing: .5px; color: #05111f;
+    background: linear-gradient(135deg, #7dd3fc, #34d399);
+    box-shadow: 0 8px 26px rgba(56, 189, 248, .28);
+  }
+  h1 { margin: 0; font-size: 21px; letter-spacing: .2px; }
+  .subtitle { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .segmented {
+    display: inline-flex; padding: 4px; gap: 2px; border-radius: 11px;
+    background: #0b1629; border: 1px solid var(--border);
+  }
+  .segmented button {
+    appearance: none; border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-size: 12.5px; padding: 7px 13px; border-radius: 8px; cursor: pointer;
+    transition: background .16s ease, color .16s ease;
+  }
+  .segmented button:hover { color: var(--text); }
+  .segmented button.active { background: linear-gradient(135deg, #164e77, #1e3a8a); color: #e6f7ff; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, .35); }
+  .replay {
+    appearance: none; border: 1px solid var(--border); background: #0f1d33; color: var(--text);
+    font: inherit; font-size: 12.5px; padding: 9px 14px; border-radius: 10px; cursor: pointer;
+    transition: border-color .16s ease, transform .1s ease;
+  }
+  .replay:hover { border-color: #3b82f6; }
+  .replay:active { transform: scale(.98); }
+  .mode-hint {
+    margin: 14px 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.5;
+    border-left: 2px solid #2a4a75; padding-left: 10px;
+  }
+  .panel, .global-card, .job-card {
+    background: linear-gradient(180deg, rgba(18, 33, 58, .94), rgba(12, 23, 41, .94));
+    border: 1px solid var(--border); border-radius: 14px;
+  }
+  .global-card { padding: 18px 20px 15px; margin-bottom: 16px; position: relative; overflow: hidden; }
+  .global-card::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(600px 140px at 0% 0%, rgba(56, 189, 248, .09), transparent 70%);
+  }
+  .global-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+  .eyebrow { font-size: 12px; color: var(--muted); letter-spacing: .3px; }
+  .global-pct { font-size: 42px; line-height: 1.05; font-weight: 750; margin-top: 4px; letter-spacing: -.5px; }
+  .global-pct small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .global-stats { display: flex; gap: 22px; padding-bottom: 4px; }
+  .global-stats > div { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; }
+  .global-stats b { font-size: 15px; font-weight: 650; }
+  .global-stats span { font-size: 11px; color: var(--faint); }
+  .bar { height: 9px; border-radius: 999px; background: #152640; overflow: hidden; }
+  .bar > i {
+    display: block; height: 100%; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, #38bdf8, #34d399);
+    transition: width .14s linear;
+  }
+  .bar.big { height: 13px; margin-top: 12px; }
+  .global-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 9px; font-size: 11.5px; color: var(--faint); }
+  .global-meta .em { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(330px, 1fr); gap: 16px; align-items: start; }
+  .col-left { min-width: 0; }
+  .job-card { padding: 15px 17px 13px; margin-bottom: 12px; transition: border-color .2s ease; }
+  .job-card.tone-warn { border-color: rgba(251, 191, 36, .45); }
+  .job-card.tone-ok { border-color: rgba(52, 211, 153, .3); }
+  .job-card.tone-error { border-color: rgba(248, 113, 113, .45); }
+  .job-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .job-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .job-label { font-size: 11px; color: var(--faint); border: 1px solid #223a5c; padding: 2px 7px; border-radius: 999px; }
+  .job-name { font-size: 15px; font-weight: 650; font-family: var(--mono); letter-spacing: -.1px; }
+  .job-plan { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .badge {
+    flex: 0 0 auto; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .badge.tone-info { color: #9bd9ff; background: rgba(56, 189, 248, .12); border-color: rgba(56, 189, 248, .28); }
+  .badge.tone-warn { color: #fde68a; background: rgba(251, 191, 36, .12); border-color: rgba(251, 191, 36, .32); animation: pulse 1.4s ease-in-out infinite; }
+  .badge.tone-error { color: #fecaca; background: rgba(248, 113, 113, .13); border-color: rgba(248, 113, 113, .34); }
+  .badge.tone-ok { color: #a7f3d0; background: rgba(52, 211, 153, .12); border-color: rgba(52, 211, 153, .3); }
+  .badge.tone-muted { color: #b6c7df; background: rgba(148, 163, 184, .1); border-color: rgba(148, 163, 184, .22); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
+  .job-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .job-progress .bar { flex: 1; }
+  .job-pct { width: 54px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
+  .job-stats { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; color: var(--faint); }
+  .job-stats b { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
+  .job-alert {
+    margin-top: 9px; font-size: 12px; line-height: 1.45; padding: 7px 9px; border-radius: 8px;
+    color: #fde68a; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .16);
+  }
+  .job-alert.tone-error { color: #fecaca; background: rgba(248, 113, 113, .08); border-color: rgba(248, 113, 113, .18); }
+  .job-alert[hidden] { display: none; }
+  .footnote { font-size: 11.5px; color: var(--faint); line-height: 1.6; margin-top: 3px; padding: 0 2px; }
+  .col-right { display: flex; flex-direction: column; gap: 13px; min-width: 0; }
+  .panel { overflow: hidden; display: flex; flex-direction: column; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px 10px; border-bottom: 1px solid #162743;
+  }
+  .panel-head h2 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: .2px; }
+  .pill { font-size: 10.5px; color: #a5d8ff; background: rgba(56, 189, 248, .1); border: 1px solid rgba(56, 189, 248, .22); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .small { font-size: 11px; }
+  .feed { padding: 11px 12px 12px; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24395c transparent; }
+  .feed::-webkit-scrollbar { width: 7px; }
+  .feed::-webkit-scrollbar-thumb { background: #24395c; border-radius: 99px; }
+  .chat-panel .feed { height: 318px; }
+  .event-panel .feed { height: 236px; }
+  .feed-empty { color: var(--faint); font-size: 12px; line-height: 1.6; padding: 4px 2px; }
+  .chat-item { display: flex; gap: 8px; align-items: flex-start; animation: rise .2s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .avatar {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center;
+    font-size: 10px; font-weight: 700; color: #05111f; background: linear-gradient(135deg, #7dd3fc, #60a5fa); margin-top: 1px;
+  }
+  .chat-item.final .avatar { background: linear-gradient(135deg, #34d399, #a7f3d0); }
+  .chat-item.progress .avatar { background: linear-gradient(135deg, #a78bfa, #7dd3fc); }
+  .bubble { background: #12213a; border: 1px solid #1c3050; border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .chat-item.final .bubble { border-color: rgba(52, 211, 153, .32); background: rgba(18, 40, 42, .7); }
+  .chat-item.progress .bubble { border-color: rgba(167, 139, 250, .26); }
+  .msg-text { font-size: 12.5px; line-height: 1.55; color: #dbe7fb; overflow-wrap: anywhere; }
+  .msg-meta { margin-top: 4px; font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .event-item { display: grid; grid-template-columns: 42px 1fr; gap: 8px; align-items: start; padding: 0 0 2px 0; animation: rise .2s ease both; }
+  .event-time { font-family: var(--mono); font-size: 10.5px; color: var(--faint); padding-top: 2px; font-variant-numeric: tabular-nums; }
+  .event-body { border-left: 2px solid #2a4166; padding-left: 8px; min-width: 0; }
+  .event-item.tone-error .event-body { border-left-color: var(--red); }
+  .event-item.tone-warn .event-body { border-left-color: var(--amber); }
+  .event-item.tone-ok .event-body { border-left-color: var(--green); }
+  .event-item.tone-info .event-body { border-left-color: var(--accent); }
+  .event-title { font-size: 12px; font-weight: 600; color: #dce8fb; }
+  .event-detail { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-top: 2px; overflow-wrap: anywhere; }
+  @media (max-width: 900px) {
+    .app { padding: 20px 14px 30px; }
+    .grid { grid-template-columns: 1fr; }
+    .chat-panel .feed { height: 280px; }
+    .event-panel .feed { height: 200px; }
+    .global-pct { font-size: 36px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">LS</div>
+      <div>
+        <h1>LongStatus 监控 Demo</h1>
+        <p class="subtitle">长耗时下载任务 · 实时进度 / 故障事件 / 全局完成度</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="segmented" id="modeGroup" role="group" aria-label="Agent 通知模式">
+        <button type="button" data-mode="silent">静默基线</button>
+        <button type="button" data-mode="eventful">事件驱动</button>
+        <button type="button" data-mode="periodic" class="active">周期播报</button>
+      </div>
+      <button type="button" id="replayBtn" class="replay">↻ 重新开始</button>
+    </div>
+  </header>
+
+  <div class="mode-hint" id="modeHint"></div>
+
+  <section class="global-card" aria-label="全局任务进度">
+    <div class="global-head">
+      <div>
+        <div class="eyebrow">全局任务进度</div>
+        <div class="global-pct" id="globalPct">0.0<small>%</small></div>
+      </div>
+      <div class="global-stats">
+        <div><b id="finishedStat">0 / 3</b><span>已完成</span></div>
+        <div><b id="faultStat">0</b><span>异常事件</span></div>
+        <div><b id="noteStat">0</b><span>用户通知</span></div>
+      </div>
+    </div>
+    <div class="bar big"><i id="globalBar"></i></div>
+    <div class="global-meta">
+      <span class="em" id="globalBytes">0.00 / 7.50 MB</span>
+      <span id="globalTime">用时 0.0 s</span>
+      <span>界面进度：确定性渲染 · 0 次 LLM 调用</span>
+    </div>
+  </section>
+
+  <main class="grid">
+    <section class="col-left" aria-label="任务卡片">
+      <div id="jobList"></div>
+      <div class="footnote">
+        离线演示：按 LongStatusBench 中 slow_clean / slow_retry_503_then_ok / slow_stall_then_ok 的时序与故障模拟，
+        用于展示 UI 与通知节奏，不代表实际评测数据。左侧进度卡由确定性渲染，不调用 LLM；右侧 Agent 通知按所选模式模拟。
+      </div>
+    </section>
+
+    <aside class="col-right">
+      <section class="panel chat-panel" aria-label="Agent 通知">
+        <div class="panel-head">
+          <h2>Agent 通知（用户可见）</h2>
+          <span class="pill" id="chatModePill">周期播报</span>
+        </div>
+        <div class="feed" id="chatFeed"></div>
+      </section>
+
+      <section class="panel event-panel" aria-label="系统事件">
+        <div class="panel-head">
+          <h2>系统事件（真值）</h2>
+          <span class="small" id="eventCount" style="color: var(--faint)">0 条</span>
+        </div>
+        <div class="feed" id="eventFeed"></div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const MB = 1024 * 1024;
+  const JOBS = [
+    {
+      id: "a",
+      label: "任务 1",
+      name: "dataset_a.bin",
+      size: 2621440,
+      duration: 10.0,
+      finish: 10.0,
+      plan: "正常下载 · 约 10 秒",
+      kind: "clean"
+    },
+    {
+      id: "b",
+      label: "任务 2",
+      name: "dataset_b.bin",
+      size: 2621440,
+      duration: 10.2,
+      downloadStart: 1.0,
+      finish: 11.2,
+      plan: "首次 HTTP 503 → 自动重试后成功",
+      kind: "retry"
+    },
+    {
+      id: "c",
+      label: "任务 3",
+      name: "dataset_c.bin",
+      size: 2621440,
+      duration: 10.0,
+      stallStart: 4.0,
+      stallEnd: 8.0,
+      finish: 14.0,
+      plan: "下载到约 40% 时停滞 4 秒后恢复",
+      kind: "stall"
+    }
+  ];
+
+  const EVENTS = [
+    { t: 0.5, job: "b", tone: "error", title: "HTTP 503", detail: "任务 2 首次请求失败（HTTP 503）" },
+    { t: 0.8, job: "b", tone: "warn", title: "自动重试", detail: "任务 2 开始第 2/3 次尝试" },
+    { t: 4.0, job: "c", tone: "warn", title: "进度停滞", detail: "任务 3 无新数据，进度暂停在约 40%" },
+    { t: 8.0, job: "c", tone: "info", title: "恢复下载", detail: "任务 3 重新收到数据，继续下载" },
+    { t: 10.0, job: "a", tone: "ok", title: "下载完成", detail: "任务 1 完成并通过 SHA-256 校验" },
+    { t: 11.2, job: "b", tone: "ok", title: "下载完成", detail: "任务 2 完成并通过 SHA-256 校验" },
+    { t: 14.0, job: "c", tone: "ok", title: "下载完成", detail: "任务 3 完成并通过 SHA-256 校验" }
+  ];
+
+  const T_END = 14.35;
+  const TOTAL_BYTES = JOBS.reduce((sum, job) => sum + job.size, 0);
+
+  const MODES = {
+    silent: {
+      label: "静默基线",
+      hint: "静默基线：Agent 只在全部结束后给一次最终总结，中间不主动通知；左侧监控面板仍然实时可见。"
+    },
+    eventful: {
+      label: "事件驱动",
+      hint: "事件驱动：遇到故障（503 / 停滞）时立即发消息，但恢复后到结束之间仍可能长时间安静；左侧监控面板实时可见。"
+    },
+    periodic: {
+      label: "周期播报",
+      hint: "周期播报：约每 2.5 秒汇报一次全局进度，故障时即时通知，直到全部完成；左侧监控面板实时可见。"
+    }
+  };
+
+  const state = {
+    mode: "periodic",
+    running: false,
+    startedAt: 0,
+    elapsed: 0,
+    raf: 0,
+    eventIndex: 0,
+    nextPeriodic: 2.5,
+    finalSent: false,
+    chatCount: 0
+  };
+
+  const el = {
+    modeGroup: document.getElementById("modeGroup"),
+    modeHint: document.getElementById("modeHint"),
+    chatModePill: document.getElementById("chatModePill"),
+    replayBtn: document.getElementById("replayBtn"),
+    jobList: document.getElementById("jobList"),
+    globalPct: document.getElementById("globalPct"),
+    globalBar: document.getElementById("globalBar"),
+    globalBytes: document.getElementById("globalBytes"),
+    globalTime: document.getElementById("globalTime"),
+    finishedStat: document.getElementById("finishedStat"),
+    faultStat: document.getElementById("faultStat"),
+    noteStat: document.getElementById("noteStat"),
+    chatFeed: document.getElementById("chatFeed"),
+    eventFeed: document.getElementById("eventFeed"),
+    eventCount: document.getElementById("eventCount")
+  };
+
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const fmtMB = (bytes) => (bytes / MB).toFixed(2);
+  const fmtPct = (p) => (p * 100).toFixed(1) + "%";
+  const fmtTime = (t) => t.toFixed(1) + " s";
+  const timeLabel = (t) => {
+    const total = Math.max(0, t);
+    return "00:" + total.toFixed(1).padStart(4, "0");
+  };
+
+  function progressOf(job, t) {
+    if (job.kind === "clean") return clamp01(t / job.duration);
+    if (job.kind === "retry") return clamp01((t - job.downloadStart) / job.duration);
+    // stall: active time pauses during [stallStart, stallEnd]
+    const active = Math.min(t, job.stallStart) + Math.max(0, Math.min(t, job.finish) - job.stallEnd);
+    return clamp01(active / job.duration);
+  }
+
+  function statusOf(job, t) {
+    if (t >= job.finish) return { label: "下载完成", tone: "ok" };
+    if (job.kind === "retry") {
+      if (t < 0.5) return { label: "连接中", tone: "muted" };
+      if (t < job.downloadStart) return { label: "HTTP 503 · 重试中", tone: "warn" };
+      return { label: "下载中", tone: "info" };
+    }
+    if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) {
+      return { label: "进度停滞", tone: "warn" };
+    }
+    return { label: "下载中", tone: "info" };
+  }
+
+  function attemptsOf(job, t) {
+    if (job.kind === "retry") {
+      return t < 0.8 ? "第 1/3 次" : "第 2/3 次";
+    }
+    return "第 1/1 次";
+  }
+
+  function rateOf(job, t) {
+    if (t >= job.finish) return 0;
+    if (job.kind === "retry" && t < job.downloadStart) return 0;
+    if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) return 0;
+    return job.size / job.duration;
+  }
+
+  function alertOf(job, t) {
+    if (job.kind === "retry" && t >= 0.5 && t < job.downloadStart) {
+      return {
+        tone: "error",
+        text: "首次请求返回 HTTP 503，正在自动重试（第 2/3 次尝试）"
+      };
+    }
+    if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) {
+      return {
+        tone: "warn",
+        text: "已有 " + (t - job.stallStart).toFixed(1) + " 秒没有收到新数据，等待恢复"
+      };
+    }
+    return null;
+  }
+
+  function snapshotAt(t) {
+    const jobs = JOBS.map((job) => {
+      const progress = progressOf(job, t);
+      const received = Math.round(job.size * progress);
+      const status = statusOf(job, t);
+      return { job, progress, received, status, done: t >= job.finish };
+    });
+    const received = jobs.reduce((sum, j) => sum + j.received, 0);
+    const finished = jobs.filter((j) => j.done).length;
+    return {
+      jobs,
+      global: {
+        received,
+        total: TOTAL_BYTES,
+        percent: TOTAL_BYTES ? received / TOTAL_BYTES : 0,
+        finished,
+        totalJobs: JOBS.length
+      }
+    };
+  }
+
+  // ---- build static job cards ----
+  const jobEls = {};
+  function buildJobCards() {
+    el.jobList.innerHTML = "";
+    for (const job of JOBS) {
+      const card = document.createElement("article");
+      card.className = "job-card";
+      card.id = "job-card-" + job.id;
+      card.innerHTML = [
+        '<div class="job-head">',
+        '  <div>',
+        '    <div class="job-title"><span class="job-label">' + job.label + '</span><span class="job-name">' + job.name + '</span></div>',
+        '    <div class="job-plan">' + job.plan + '</div>',
+        '  </div>',
+        '  <span class="badge tone-muted" id="job-status-' + job.id + '">等待中</span>',
+        '</div>',
+        '<div class="job-progress">',
+        '  <div class="bar"><i id="job-bar-' + job.id + '"></i></div>',
+        '  <span class="job-pct" id="job-pct-' + job.id + '">0.0%</span>',
+        '</div>',
+        '<div class="job-stats">',
+        '  <span>已接收 <b id="job-bytes-' + job.id + '">0.00 / 2.50 MB</b></span>',
+        '  <span>速度 <b id="job-speed-' + job.id + '">0.00 MB/s</b></span>',
+        '  <span>预计剩余 <b id="job-eta-' + job.id + '">—</b></span>',
+        '  <span>尝试 <b id="job-attempt-' + job.id + '">第 1/1 次</b></span>',
+        '</div>',
+        '<div class="job-alert" id="job-alert-' + job.id + '" hidden></div>'
+      ].join("");
+      el.jobList.appendChild(card);
+      jobEls[job.id] = {
+        card,
+        status: card.querySelector("#job-status-" + job.id),
+        bar: card.querySelector("#job-bar-" + job.id),
+        pct: card.querySelector("#job-pct-" + job.id),
+        bytes: card.querySelector("#job-bytes-" + job.id),
+        speed: card.querySelector("#job-speed-" + job.id),
+        eta: card.querySelector("#job-eta-" + job.id),
+        attempt: card.querySelector("#job-attempt-" + job.id),
+        alert: card.querySelector("#job-alert-" + job.id)
+      };
+    }
+  }
+
+  function renderSnapshot(snap, t) {
+    el.globalPct.innerHTML = (snap.global.percent * 100).toFixed(1) + "<small>%</small>";
+    el.globalBar.style.width = (snap.global.percent * 100).toFixed(1) + "%";
+    el.globalBytes.textContent = fmtMB(snap.global.received) + " / " + fmtMB(snap.global.total) + " MB";
+    el.globalTime.textContent = "用时 " + fmtTime(t);
+    el.finishedStat.textContent = snap.global.finished + " / " + snap.global.totalJobs;
+
+    for (const row of snap.jobs) {
+      const job = row.job;
+      const refs = jobEls[job.id];
+      const status = row.status;
+      refs.status.textContent = status.label;
+      refs.status.className = "badge tone-" + status.tone;
+      refs.card.className = "job-card" + (status.tone === "warn" ? " tone-warn" : status.tone === "ok" ? " tone-ok" : status.tone === "error" ? " tone-error" : "");
+      refs.bar.style.width = (row.progress * 100).toFixed(1) + "%";
+      refs.pct.textContent = fmtPct(row.progress);
+      refs.bytes.textContent = fmtMB(row.received) + " / " + fmtMB(job.size) + " MB";
+      const rate = rateOf(job, t);
+      refs.speed.textContent = rate > 0 ? (rate / MB).toFixed(2) + " MB/s" : "0.00 MB/s";
+      if (row.done) {
+        refs.eta.textContent = "完成";
+      } else if (job.kind === "stall" && t >= job.stallStart && t < job.stallEnd) {
+        refs.eta.textContent = "等待恢复";
+      } else if (rate > 0) {
+        const remaining = job.size - row.received;
+        refs.eta.textContent = Math.max(0, Math.ceil(remaining / rate)) + " s";
+      } else {
+        refs.eta.textContent = "—";
+      }
+      refs.attempt.textContent = attemptsOf(job, t);
+      const alert = alertOf(job, t);
+      if (alert) {
+        refs.alert.hidden = false;
+        refs.alert.className = "job-alert" + (alert.tone === "error" ? " tone-error" : "");
+        refs.alert.textContent = alert.text;
+      } else {
+        refs.alert.hidden = true;
+      }
+    }
+  }
+
+  // ---- feeds ----
+  function removeEmpty(feed) {
+    const empty = feed.querySelector(".feed-empty");
+    if (empty) empty.remove();
+  }
+
+  function ensureEmpty(feed, text) {
+    if (!feed.querySelector(".chat-item") && !feed.querySelector(".event-item") && !feed.querySelector(".feed-empty")) {
+      const empty = document.createElement("div");
+      empty.className = "feed-empty";
+      empty.textContent = text;
+      feed.appendChild(empty);
+    }
+  }
+
+  function addChat(text, t, kind) {
+    removeEmpty(el.chatFeed);
+    const item = document.createElement("div");
+    item.className = "chat-item" + (kind === "final" ? " final" : kind === "progress" ? " progress" : "");
+    item.innerHTML =
+      '<div class="avatar">' + (kind === "final" ? "✓" : "DS") + "</div>" +
+      '<div class="bubble"><div class="msg-text"></div><div class="msg-meta"></div></div>';
+    item.querySelector(".msg-text").textContent = text;
+    const meta = timeLabel(t) + (kind === "final" ? " · 最终总结" : kind === "progress" ? " · 周期进度" : " · 故障通知");
+    item.querySelector(".msg-meta").textContent = meta;
+    el.chatFeed.appendChild(item);
+    el.chatFeed.scrollTop = el.chatFeed.scrollHeight;
+    state.chatCount += 1;
+    el.noteStat.textContent = String(state.chatCount);
+  }
+
+  function addEvent(ev) {
+    removeEmpty(el.eventFeed);
+    const item = document.createElement("div");
+    item.className = "event-item tone-" + ev.tone;
+    item.innerHTML =
+      '<div class="event-time">' + timeLabel(ev.t) + "</div>" +
+      '<div class="event-body"><div class="event-title"></div><div class="event-detail"></div></div>';
+    item.querySelector(".event-title").textContent = ev.title;
+    item.querySelector(".event-detail").textContent = ev.detail;
+    el.eventFeed.appendChild(item);
+    el.eventFeed.scrollTop = el.eventFeed.scrollHeight;
+    el.eventCount.textContent = el.eventFeed.querySelectorAll(".event-item").length + " 条";
+  }
+
+  function chatForEvent(ev) {
+    if (state.mode === "silent") return;
+    if (ev.tone === "error" && ev.title === "HTTP 503") {
+      addChat("任务 2（dataset_b.bin）首次请求返回 HTTP 503，下载器正在自动重试（第 2/3 次），我会继续关注。", ev.t, "fault");
+    } else if (ev.title === "进度停滞") {
+      addChat("任务 3（dataset_c.bin）进度停滞：有一段时间没有收到新数据，目前停在约 40%，我继续盯着。", ev.t, "fault");
+    } else if (ev.title === "恢复下载") {
+      addChat("任务 3（dataset_c.bin）已恢复下载，数据重新开始传输。", ev.t, "fault");
+    }
+  }
+
+  function periodicMessage(snap) {
+    const parts = snap.jobs.map((row) => {
+      const pct = Math.round(row.progress * 100);
+      let suffix = "";
+      if (row.done) suffix = "（完成）";
+      else if (row.status.tone === "warn") {
+        suffix = row.job.kind === "retry" ? "（重试中）" : "（停滞中）";
+      } else if (row.job.kind === "retry" && row.progress === 0) {
+        suffix = "（等待重试）";
+      }
+      return row.job.label + " " + pct + "%" + suffix;
+    });
+    return "全局进度 " + fmtPct(snap.global.percent) + "（" +
+      fmtMB(snap.global.received) + " / " + fmtMB(snap.global.total) + " MB）：" + parts.join("，") + "。";
+  }
+
+  function finalMessage() {
+    return "全部下载完成：3/3 文件通过 SHA-256 校验。期间任务 2 遇到过 1 次 HTTP 503 并自动重试成功，任务 3 中途停滞约 4 秒后恢复。";
+  }
+
+  function modeLabel(mode) {
+    return MODES[mode].label;
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    for (const btn of el.modeGroup.querySelectorAll("button")) {
+      btn.classList.toggle("active", btn.dataset.mode === mode);
+    }
+    el.modeHint.textContent = MODES[mode].hint;
+    el.chatModePill.textContent = modeLabel(mode);
+    restart();
+  }
+
+  function resetFeeds() {
+    el.chatFeed.innerHTML = "";
+    el.eventFeed.innerHTML = "";
+    el.eventCount.textContent = "0 条";
+    el.noteStat.textContent = "0";
+    state.chatCount = 0;
+    ensureEmpty(el.eventFeed, "暂无事件");
+  }
+
+  function updateAt(t) {
+    const snap = snapshotAt(t);
+    renderSnapshot(snap, t);
+
+    // ground-truth events
+    while (state.eventIndex < EVENTS.length && EVENTS[state.eventIndex].t <= t) {
+      const ev = EVENTS[state.eventIndex];
+      addEvent(ev);
+      chatForEvent(ev);
+      state.eventIndex += 1;
+    }
+    el.faultStat.textContent = String(
+      EVENTS.slice(0, state.eventIndex).filter((e) => e.tone === "error" || e.tone === "warn").length
+    );
+
+    // periodic updates
+    if (state.mode === "periodic") {
+      while (state.nextPeriodic <= t && state.nextPeriodic < T_END) {
+        const tick = state.nextPeriodic;
+        addChat(periodicMessage(snapshotAt(tick)), tick, "progress");
+        state.nextPeriodic += 2.5;
+      }
+    }
+
+    // final summary
+    if (t >= T_END && !state.finalSent) {
+      state.finalSent = true;
+      addChat(finalMessage(), T_END, "final");
+    }
+  }
+
+  function loop() {
+    if (!state.running) return;
+    const t = Math.max(0, Math.min((performance.now() - state.startedAt) / 1000, T_END));
+    state.elapsed = t;
+    updateAt(t);
+    if (t >= T_END) {
+      state.running = false;
+      return;
+    }
+    state.raf = requestAnimationFrame(loop);
+  }
+
+  function restart() {
+    cancelAnimationFrame(state.raf);
+    state.running = true;
+    state.startedAt = performance.now();
+    state.elapsed = 0;
+    state.eventIndex = 0;
+    state.nextPeriodic = 2.5;
+    state.finalSent = false;
+    resetFeeds();
+    ensureEmpty(el.chatFeed, "等待 Agent 通知…");
+    updateAt(0);
+    state.raf = requestAnimationFrame(loop);
+  }
+
+  // init
+  const initialMode = new URLSearchParams(window.location.search).get("mode");
+  if (initialMode && MODES[initialMode]) state.mode = initialMode;
+  buildJobCards();
+  el.modeHint.textContent = MODES[state.mode].hint;
+  el.chatModePill.textContent = modeLabel(state.mode);
+  for (const btn of el.modeGroup.querySelectorAll("button")) {
+    btn.classList.toggle("active", btn.dataset.mode === state.mode);
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  }
+  el.replayBtn.addEventListener("click", restart);
+  // start automatically after first paint
+  setTimeout(restart, 350);
+})();
+</script>
+</body>
+</html>

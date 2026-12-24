@@ -60,6 +60,14 @@ Optional environment variables: `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEE
 
 > Never commit API keys. The repository ignores `.env` files.
 
+## Demo (offline web UI)
+
+[`demo/index.html`](demo/index.html) is a zero-dependency interactive demo you can open directly in a browser (no server, no API key). It simulates three concurrent downloads (clean, HTTP 503 retry, mid-stream stall) and shows per-job progress, global progress, a ground-truth event feed, and the user-visible Agent notifications under three modes: `silent`, `eventful`, and `periodic` (default). See [`demo/README.md`](demo/README.md).
+
+![LongStatus demo](demo/preview.png)
+
+> This is an illustrative offline simulation of the benchmark scenarios, not measured results. The dashboard (left) renders progress deterministically with zero LLM calls; the notification feed (right) is driven by the selected mode. A later step can wire the same UI to real job state from the tools.
+
 ## Scenarios (v0.1)
 
 | Scenario | Fault plan | Expected task success |

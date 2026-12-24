@@ -56,6 +56,14 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 可选环境变量：`DEEPSEEK_MODEL`（默认 `deepseek-chat`）、`DEEPSEEK_BASE_URL`（默认 `https://api.deepseek.com`）。**不要提交 API key**，仓库已忽略 `.env`。
 
+## Demo（离线 Web 演示）
+
+[`demo/index.html`](demo/index.html) 是零依赖的交互 Demo，直接用浏览器打开即可（不需要服务器和 API key）。它模拟三个并发下载（正常、HTTP 503 重试、中途停滞），展示单任务进度、全局进度、系统事件时间线，以及 `silent` / `eventful` / `periodic`（默认）三种模式下 Agent 的用户可见通知。说明见 [`demo/README.md`](demo/README.md)。
+
+![LongStatus Demo](demo/preview.png)
+
+> 这是对 benchmark 场景的离线演示模拟，不是实测结果。左侧监控面板是确定性渲染（0 次 LLM 调用）；右侧通知流按所选模式模拟。下一步可以把同一套 UI 接到真实任务状态上。
+
 ## 场景（v0.1）
 
 | 场景 | 故障计划 | 期望任务成功 |
