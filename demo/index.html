@@ -217,6 +217,99 @@
     .global-pct { font-size: 36px; }
   }
 </style>
+<style>
+  /* ---- light theme: white background, dark text ---- */
+  :root {
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #f9fafb;
+    --border: #e5e7eb;
+    --text: #111827;
+    --muted: #4b5563;
+    --faint: #6b7280;
+    --accent: #2563eb;
+    --green: #16a34a;
+    --amber: #d97706;
+    --red: #dc2626;
+    --violet: #7c3aed;
+  }
+  body { background: #ffffff; color: #111827; }
+  .logo { background: #111827; color: #ffffff; box-shadow: none; }
+  .segmented { background: #ffffff; border-color: #e5e7eb; }
+  .segmented button { color: #4b5563; }
+  .segmented button:hover { color: #111827; }
+  .segmented button.active { background: #f3f4f6; color: #111827; box-shadow: inset 0 0 0 1px #111827; }
+  .replay { background: #ffffff; color: #111827; border-color: #d1d5db; }
+  .replay:hover { border-color: #111827; }
+  .mode-hint { color: #4b5563; border-left-color: #d1d5db; }
+  .panel, .global-card, .stage-card { background: #ffffff; border-color: #e5e7eb; box-shadow: 0 1px 2px rgba(17, 24, 39, .04); }
+  .global-card::after { display: none; }
+  .global-title { color: #374151; }
+  .eyebrow { color: #6b7280; }
+  .global-stats span { color: #6b7280; }
+  .global-meta { color: #6b7280; }
+  .global-meta .em { color: #374151; }
+  .bar { background: #e5e7eb; }
+  .bar > i { background: #111827; }
+  .stage-card.done .bar > i, .subjob.tone-ok .bar > i { background: #16a34a; }
+  .segment { background: #e5e7eb; }
+  .segment > i { background: #111827; }
+  .current-block { border-top-color: #e5e7eb; }
+  .current-name { color: #111827; }
+  .current-pct, .job-pct { color: #4b5563; }
+  .current-eta { color: #6b7280; }
+  .current-eta b { color: #111827; }
+  .current-action { color: #374151; }
+  .current-action .dot { background: #111827; box-shadow: 0 0 0 3px rgba(17, 24, 39, .08); }
+  .current-action .label { color: #6b7280; }
+  .current-action .text { color: #111827; }
+  .stage-card.running { border-color: #111827; }
+  .stage-card.done { border-color: #bbf7d0; }
+  .stage-card.pending { opacity: .72; }
+  .stage-num { color: #111827; background: #f3f4f6; border-color: #d1d5db; }
+  .stage-card.done .stage-num { color: #166534; background: #dcfce7; border-color: #bbf7d0; }
+  .stage-weight { color: #4b5563; border-color: #d1d5db; }
+  .stage-detail { color: #4b5563; }
+  .badge.tone-info { color: #1f2937; background: #f3f4f6; border-color: #d1d5db; }
+  .badge.tone-warn { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+  .badge.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+  .badge.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+  .badge.tone-muted { color: #6b7280; background: #f9fafb; border-color: #e5e7eb; }
+  .subjob { background: #fafafa; border-color: #e5e7eb; }
+  .subjob.tone-warn { border-color: #fde68a; }
+  .subjob.tone-error { border-color: #fecaca; }
+  .subjob.tone-ok { border-color: #bbf7d0; }
+  .job-label { color: #6b7280; border-color: #d1d5db; }
+  .subjob-meta { color: #6b7280; }
+  .subjob-meta b { color: #374151; }
+  .job-alert { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+  .job-alert.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+  .footnote { color: #6b7280; }
+  .panel-head { border-bottom-color: #e5e7eb; }
+  .pill { color: #1f2937; background: #f3f4f6; border-color: #d1d5db; }
+  .feed { scrollbar-color: #d1d5db transparent; }
+  .feed::-webkit-scrollbar-thumb { background: #d1d5db; }
+  .feed-empty { color: #6b7280; }
+  .avatar { background: #e5e7eb; color: #111827; }
+  .chat-item.final .avatar { background: #dcfce7; color: #166534; }
+  .chat-item.progress .avatar { background: #ede9fe; color: #5b21b6; }
+  .chat-item.stage .avatar { background: #ccfbf1; color: #115e59; }
+  .chat-item.fault .avatar { background: #fef3c7; color: #92400e; }
+  .bubble { background: #f9fafb; border-color: #e5e7eb; }
+  .chat-item.final .bubble { border-color: #bbf7d0; background: #f0fdf4; }
+  .chat-item.progress .bubble { border-color: #ddd6fe; background: #faf5ff; }
+  .chat-item.stage .bubble { border-color: #99f6e4; background: #f0fdfa; }
+  .msg-text { color: #111827; }
+  .msg-meta { color: #6b7280; }
+  .event-body { border-left-color: #d1d5db; }
+  .event-item.tone-error .event-body { border-left-color: #dc2626; }
+  .event-item.tone-warn .event-body { border-left-color: #d97706; }
+  .event-item.tone-ok .event-body { border-left-color: #16a34a; }
+  .event-item.tone-info .event-body { border-left-color: #2563eb; }
+  .event-title { color: #111827; }
+  .event-detail { color: #4b5563; }
+  .event-time { color: #6b7280; }
+</style>
 </head>
 <body>
 <div class="app">
@@ -755,10 +848,10 @@
       if (seg) {
         seg.style.width = (row.progress * 100).toFixed(1) + "%";
         seg.style.background = row.status.code === "done"
-          ? "linear-gradient(90deg,#34d399,#a7f3d0)"
+          ? "#16a34a"
           : row.status.code === "running"
-            ? "linear-gradient(90deg,#38bdf8,#34d399)"
-            : "#152640";
+            ? "linear-gradient(90deg,#111827,#4b5563)"
+            : "#e5e7eb";
       }
     }
 
