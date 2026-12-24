@@ -177,58 +177,23 @@ test('session monitor detects generic tool failures, retries, stalls and recover
   }
 })
 
-test('session monitor always provides an automatic x/y plan without todo', () => {
+test('session monitor does not invent x/y numbers without a todo plan', () => {
   let now = 1000
   const monitor = new SessionMonitor({ now: () => now })
-  const session = makeSession('s-auto', 'C:/work/auto-plan')
+  const session = makeSession('s-no-todo', 'C:/work/no-todo')
   monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
-  let state = monitor.publicState()
-  assert.equal(state.currentSession.todo.total, 0)
-  assert.equal(state.currentSession.fallbackPlan.source, 'auto')
-  assert.equal(state.currentSession.fallbackPlan.total, 1)
-  assert.equal(state.currentSession.fallbackPlan.completed, 0)
-  assert.match(state.currentSession.fallbackPlan.current.content, /处理任务中/)
-
   monitor.onSessionEvent(session, event('tool/call', 2000, {
     turn: 1, step: 1, callId: 'a1', name: 'ops_bash', arguments: '{"command":"npm test"}',
   }))
-  state = monitor.publicState()
-  assert.equal(state.currentSession.fallbackPlan.total, 1)
-  assert.equal(state.currentSession.fallbackPlan.completed, 0)
-  assert.equal(state.currentSession.fallbackPlan.current.content, '终端：npm test')
-
   monitor.onSessionEvent(session, event('tool/result', 3000, {
     turn: 1, step: 1, message: { toolCallId: 'a1', content: [{ type: 'text', text: 'ok' }] },
   }))
-  state = monitor.publicState()
-  assert.equal(state.currentSession.fallbackPlan.completed, 1)
-  assert.equal(state.currentSession.fallbackPlan.total, 2)
-  assert.equal(state.currentSession.fallbackPlan.percent, 0.5)
-  assert.match(state.currentSession.fallbackPlan.current.content, /整理结果/)
-
-  monitor.onSessionEvent(session, event('tool/call', 3100, {
-    turn: 1, step: 2, callId: 'a2', name: 'read', arguments: '{"file_path":"C:/work/auto-plan/README.md"}',
-  }))
-  state = monitor.publicState()
-  assert.equal(state.currentSession.fallbackPlan.completed, 1)
-  assert.equal(state.currentSession.fallbackPlan.total, 2)
-  assert.equal(state.currentSession.fallbackPlan.current.content, '读取 README.md')
-
-  monitor.onSessionEvent(session, event('tool/result', 4000, {
-    turn: 1, step: 2, message: { toolCallId: 'a2', content: [{ type: 'text', text: 'ok' }] },
-  }))
-  state = monitor.publicState()
-  assert.equal(state.currentSession.fallbackPlan.completed, 2)
-  assert.equal(state.currentSession.fallbackPlan.total, 3)
-  assert.equal(state.currentSession.fallbackPlan.percent, 2 / 3)
-
-  monitor.onSessionEvent(session, event('turn/end', 5000, { turn: 1, reason: { kind: 'completed' } }))
-  state = monitor.publicState()
-  assert.equal(state.currentSession.fallbackPlan.id, undefined)
-  assert.equal(state.currentSession.fallbackPlan.total, 3)
-  assert.equal(state.currentSession.fallbackPlan.completed, 3)
-  assert.equal(state.currentSession.fallbackPlan.percent, 1)
-  assert.ok(state.currentSession.fallbackPlan.items.some((item) => /本轮结束/.test(item.content)))
+  const state = monitor.publicState()
+  assert.equal(state.currentSession.todo.total, 0)
+  assert.equal(state.currentSession.todo.percent, null)
+  assert.equal(state.currentSession.fallbackPlan, undefined)
+  assert.equal(state.currentSession.currentTool, null)
+  assert.equal(state.currentSession.currentAction, '模型处理中…')
 })
 
 test('session monitor seeds live sessions from projections and tracks multiple projects', () => {
