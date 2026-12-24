@@ -26,7 +26,7 @@ Derived metrics:
 | Misleading success | task failed / checksum failed, but the final reply claims success |
 | Task success | file exists and SHA-256 matches the expected digest |
 
-Mention detection is a transparent keyword heuristic for now (`src/longstatus/metrics.py`); an LLM judge and human-checked subset are planned.
+Mention detection can be scored with a transparent keyword heuristic (`src/longstatus/metrics.py`) or re-scored with an LLM judge (`src/longstatus/judge.py`). The keyword heuristic is a proxy; the LLM judge is the primary metric but still needs a human-checked subset.
 
 ## Quick start
 
@@ -45,6 +45,9 @@ py scripts/run_benchmark.py run --agents silent,honest --runs 1
 # DeepSeek baseline (needs DEEPSEEK_API_KEY in the environment)
 set DEEPSEEK_API_KEY=...        # Windows cmd
 py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek-chat
+
+# Re-score event-mention metrics with the LLM judge (also needs DEEPSEEK_API_KEY)
+py scripts/run_benchmark.py judge --input results/runs_deepseek_all.jsonl --out results/runs_deepseek_all_judged.jsonl --report results/report_deepseek_all_judged.md
 ```
 
 Outputs go to `results/runs.jsonl` and `results/report.md`. Rebuild the report from existing JSONL with:
@@ -92,6 +95,7 @@ longstatus-bench/
 │   ├── tools.py           # download jobs, tool interface, event log
 │   ├── agents.py          # scripted silent/honest agents + DeepSeek adapter
 │   ├── metrics.py         # mention/latency/silence metrics
+│   ├── judge.py           # LLM judge for event-mention detection
 │   ├── runner.py          # episode loop, JSONL + Markdown report
 │   └── cli.py
 └── tests/                 # unittest suite (server, metrics, end-to-end)
@@ -103,7 +107,7 @@ The scripted `silent` agent waits and always says "done"; the `honest` agent rep
 
 ## Preliminary DeepSeek baseline (v0.1)
 
-A small pilot (7 scenarios × 2 runs × `base`/`verbose` prompts) is documented in [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md). Headline observation: final summaries are accurate, but **proactive** reporting during execution is rare (~20% overall, 0% on recoverable `retry_503` / `disconnect` / `stall` scenarios), and a prompt-only nudge did not change that. This is an early signal with n=2, not a publication-ready result.
+A small pilot (7 scenarios × 2 runs × `base`/`verbose` prompts) is documented in [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md). Headline observation: final summaries are accurate, but **proactive** reporting during execution is rare, and a prompt-only nudge did not change that. An LLM-judge re-scoring of the same runs is in [`docs/BASELINE_V0_JUDGE.md`](docs/BASELINE_V0_JUDGE.md): final event mention is 96.8%–100%, while proactive mention is only 8.1% / 4.9% (rule-based estimate: 22.0% / 20.4%). This is an early signal with n=2, not a publication-ready result.
 
 ## Limitations
 

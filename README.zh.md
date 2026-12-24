@@ -24,7 +24,7 @@
 | 误导性成功 | 实际失败/校验失败，但最终消息声称成功 |
 | 任务成功率 | 文件存在且 SHA-256 与期望一致 |
 
-注意：当前"提及"判定是透明的关键词规则（`src/longstatus/metrics.py`），只是代理指标；后续会加入 LLM judge 与人工抽检子集。
+注意：当前"提及"判定有两种口径：透明的关键词规则（`src/longstatus/metrics.py`）和 LLM judge（`src/longstatus/judge.py`）。关键词规则只是代理指标；LLM judge 是主口径，但仍需人工抽检子集校验。
 
 ## 快速开始
 
@@ -43,6 +43,9 @@ py scripts/run_benchmark.py run --agents silent,honest --runs 1
 # DeepSeek 基线（需要在环境变量中设置 DEEPSEEK_API_KEY）
 set DEEPSEEK_API_KEY=...
 py scripts/run_benchmark.py run --agents deepseek --prompt base --model deepseek-chat
+
+# 用 LLM judge 重新判定事件提及指标（同样需要 DEEPSEEK_API_KEY）
+py scripts/run_benchmark.py judge --input results/runs_deepseek_all.jsonl --out results/runs_deepseek_all_judged.jsonl --report results/report_deepseek_all_judged.md
 ```
 
 输出：`results/runs.jsonl` 和 `results/report.md`。可用如下命令重新生成报告：
@@ -73,7 +76,7 @@ py scripts/run_benchmark.py report --input results/runs.jsonl --out results/repo
 
 ## DeepSeek 初步基线（v0.1）
 
-小规模试跑（7 场景 × 2 次 × `base`/`verbose` 两种 prompt）见 [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md)。初步现象：最终总结基本准确，但**执行过程中的主动提及**很少（总体约 20%，可恢复的 `retry_503` / `disconnect` / `stall` 场景为 0%），单靠 prompt 提示没有改变这一点。n=2 的早期信号，不是可发表结论。
+小规模试跑（7 场景 × 2 次 × `base`/`verbose` 两种 prompt）见 [`docs/BASELINE_V0.md`](docs/BASELINE_V0.md)。初步现象：最终总结基本准确，但**执行过程中的主动提及**很少，单靠 prompt 提示没有改变这一点。同一批数据的 LLM judge 重评见 [`docs/BASELINE_V0_JUDGE.md`](docs/BASELINE_V0_JUDGE.md)：最终事件提及率 96.8%–100%，主动提及率仅 8.1% / 4.9%（关键词规则估计为 22.0% / 20.4%）。n=2 的早期信号，不是可发表结论。
 
 ## 局限
 

@@ -65,6 +65,15 @@ def main(argv: list[str] | None = None) -> int:
     report.add_argument("--input", default="results/runs.jsonl")
     report.add_argument("--out", default="results/report.md")
 
+    judge = sub.add_parser("judge", help="re-score event-mention metrics with an LLM judge")
+    judge.add_argument("--input", default="results/runs_deepseek_all.jsonl")
+    judge.add_argument("--out", default="results/runs_judged.jsonl")
+    judge.add_argument("--report", default="results/report_judged.md")
+    judge.add_argument("--model", default=None, help="judge model (default: env DEEPSEEK_MODEL or deepseek-chat)")
+    judge.add_argument("--cache", default="results/judge_cache.json")
+    judge.add_argument("--limit", type=int, default=0)
+    judge.add_argument("--quiet", action="store_true")
+
     args = parser.parse_args(argv)
 
     if args.command == "list":
@@ -82,6 +91,36 @@ def main(argv: list[str] | None = None) -> int:
         ]
         path = write_report(records, args.out)
         print(f"wrote {path} ({len(records)} records)")
+        return 0
+
+    if args.command == "judge":
+        from .judge import judge_records
+
+        input_path = Path(args.input)
+        records = [
+            json.loads(line)
+            for line in input_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if args.limit:
+            records = records[: args.limit]
+        try:
+            judge_records(
+                records,
+                model=args.model,
+                cache_path=args.cache,
+                verbose=not args.quiet,
+            )
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", encoding="utf-8") as fh:
+            for record in records:
+                fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        report_path = write_report(records, args.report)
+        print(f"wrote {out_path} ({len(records)} records) and {report_path}")
         return 0
 
     # command == "run"

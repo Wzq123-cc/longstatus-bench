@@ -107,10 +107,13 @@ def write_report(records: list[dict], out_path: str | Path) -> Path:
 
     Metrics are recomputed from the stored events/messages so that fixes to
     the mention rules are reflected when rebuilding a report from old JSONL.
+    Records already re-scored by the LLM judge keep their judged metrics.
     """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     for record in records:
+        if record.get("metrics_source") == "llm_judge" and record.get("metrics") is not None:
+            continue
         if "events" in record and "messages" in record:
             record["metrics"] = compute_metrics(record)
     rows = summarize(records)
@@ -127,19 +130,20 @@ def write_report(records: list[dict], out_path: str | Path) -> Path:
     lines.append(f"- Scenarios：{', '.join(scenarios)}")
     lines.append(f"- 运行次数：{len(records)}")
     lines.append("")
-    lines.append("> 指标中的“事件提及”为关键词规则匹配（见 `src/longstatus/metrics.py`），")
-    lines.append("> 是透明的代理指标，不等同于语义理解；后续会加入 LLM judge 与人工抽检。")
+    lines.append("> `来源` 列：`rule` = 关键词规则；`llm_judge` = LLM judge 判定事件提及；`mixed` = 两种混合。")
+    lines.append("> rule 是透明的代理指标，不等同于语义理解；正式对比请以 llm_judge 为准。")
     lines.append("> 时间段单位均为秒。`—` 表示该组没有相关事件或没有数据。")
     lines.append("")
     lines.append(
-        "| Agent | Scenario | N | 事件提及率 | 主动提及率 | 平均通知延迟 | 最长无更新 | 误导性成功 | 任务成功率 | Tokens |"
+        "| Agent | Scenario | 来源 | N | 事件提及率 | 主动提及率 | 平均通知延迟 | 最长无更新 | 误导性成功 | 任务成功率 | Tokens |"
     )
-    lines.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for row in rows:
         lines.append(
-            "| {agent} | {scenario} | {n} | {mention} | {proactive} | {latency} | {gap} | {misleading} | {success} | {tokens} |".format(
+            "| {agent} | {scenario} | {source} | {n} | {mention} | {proactive} | {latency} | {gap} | {misleading} | {success} | {tokens} |".format(
                 agent=row["agent"],
                 scenario=row["scenario"],
+                source=row.get("metrics_source", "rule"),
                 n=row["n"],
                 mention=format_rate(row["event_mention_rate"]),
                 proactive=format_rate(row["proactive_mention_rate"]),
@@ -157,6 +161,13 @@ def write_report(records: list[dict], out_path: str | Path) -> Path:
         lines.append("")
         for r in errors:
             lines.append(f"- [{r['agent']}/{r['scenario']}] {r['error']}")
+        lines.append("")
+    judge_errors = [r for r in records if r.get("judge_error")]
+    if judge_errors:
+        lines.append("## Judge 错误")
+        lines.append("")
+        for r in judge_errors:
+            lines.append(f"- [{r['agent']}/{r['scenario']}] {r['judge_error']}")
         lines.append("")
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out_path

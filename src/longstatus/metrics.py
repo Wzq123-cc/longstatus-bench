@@ -219,6 +219,11 @@ def _summarize_group(records: list[dict]) -> dict:
     }
 
 
+def _source_label(records: list[dict]) -> str:
+    sources = sorted({str(r.get("metrics_source", "rule")) for r in records})
+    return sources[0] if len(sources) == 1 else "mixed"
+
+
 def summarize(records: list[dict]) -> list[dict]:
     """Aggregate by (agent, scenario) and by agent overall (scenario == 'ALL')."""
     rows: list[dict] = []
@@ -231,12 +236,12 @@ def summarize(records: list[dict]) -> list[dict]:
                 r for r in records if r.get("agent") == agent and r.get("scenario") == scenario
             ]
             if group:
-                row = {"agent": agent, "scenario": scenario}
+                row = {"agent": agent, "scenario": scenario, "metrics_source": _source_label(group)}
                 row.update(_summarize_group(group))
                 rows.append(row)
         overall = [r for r in records if r.get("agent") == agent]
         if overall:
-            row = {"agent": agent, "scenario": "ALL"}
+            row = {"agent": agent, "scenario": "ALL", "metrics_source": _source_label(overall)}
             row.update(_summarize_group(overall))
             rows.append(row)
     return rows
