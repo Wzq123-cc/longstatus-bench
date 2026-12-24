@@ -8,11 +8,11 @@
 
 ## 当前 DSH 实例截图
 
-以下是 `dsh-longstatus-monitor@0.9.0` 在 Windows DSH 桌面端真实运行时的截图（2026-12-24 采集），不是离线 Demo 页面：浮窗显示真实 `todo_write` 计划的 `2/4`、当前子任务和正在执行的工具；全屏面板列出全部会话/项目与最近事件时间线。
+以下是 `dsh-longstatus-monitor@0.9.0` 在 Windows DSH 桌面端完整窗口中的真实截图（2026-12-24 采集），不是离线 Demo 页面：完整窗口图显示真实 `todo_write` 计划的 `1/4`、当前子任务和正在执行的工具，左侧栏私人会话列表与余额已模糊；另一张为全项目任务监控面板，包含会话、todo 列表与事件时间线。
 
-<img src="dsh-plugin/screenshots/longstatus-widget.png" width="420" alt="当前 DSH 实例中的 LongStatus 浮窗：真实 todo 2/4、当前子任务、正在执行的工具，以及强制先写 todo 开关">
+<img src="dsh-plugin/screenshots/longstatus-widget.png" width="960" alt="当前 DSH 桌面端完整窗口中的 LongStatus 浮窗：真实 todo 1/4、当前子任务、正在执行的工具，以及强制先写 todo 开关">
 
-<img src="dsh-plugin/screenshots/longstatus-panel.png" width="860" alt="当前 DSH 实例中的 LongStatus 全项目任务监控：会话列表、todo 列表和事件时间线">
+<img src="dsh-plugin/screenshots/longstatus-panel.png" width="960" alt="LongStatus 全项目任务监控：会话列表、todo 列表和事件时间线">
 
 ## 度量什么
 

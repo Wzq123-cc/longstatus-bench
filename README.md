@@ -10,11 +10,11 @@ This repository provides the controlled testbed, the offline-validated evaluatio
 
 ## Screenshots: current DSH instance
 
-Real screenshots of `dsh-longstatus-monitor@0.9.0` running in DSH on Windows (captured 2026-12-24), not the offline demo page. The card shows a real `todo_write` plan (`2/4`) plus the tool executing at capture time; the full panel lists every session/project and the recent event timeline.
+Real screenshots of `dsh-longstatus-monitor@0.9.0` running in the current DSH desktop window on Windows (captured 2026-12-24), not the offline demo page. The full-window capture shows a real `todo_write` plan (`1/4`), the active subtask and the tool executing at capture time; private sidebar entries and the account balance are blurred. The second screenshot shows the full project panel with sessions, todo lists and the event timeline.
 
-<img src="dsh-plugin/screenshots/longstatus-widget.png" width="420" alt="LongStatus floating card in the current DSH instance: 2/4 todos, the active subtask, the executing tool, and the optional todo-first switch">
+<img src="dsh-plugin/screenshots/longstatus-widget.png" width="960" alt="Full DSH desktop window with the LongStatus floating card: real 1/4 todo progress, active subtask, executing tool, and the optional todo-first switch">
 
-<img src="dsh-plugin/screenshots/longstatus-panel.png" width="860" alt="LongStatus full project task monitor in the current DSH instance: sessions, progress, todo lists, and event timeline">
+<img src="dsh-plugin/screenshots/longstatus-panel.png" width="960" alt="LongStatus full project task monitor: sessions, progress, todo lists, and event timeline">
 
 ## What it measures
 

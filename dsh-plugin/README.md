@@ -7,9 +7,9 @@ LongStatus 任务监视插件（DSH host plugin，v0.9.0）。**安装并启用�
 
 ## 当前界面（真实 DSH 实例）
 
-以下截图来自真实运行中的 DSH 桌面端（Windows，`dsh-longstatus-monitor@0.9.0`，2026-12-24 采集），不是 mock / 离线 Demo：浮窗显示真实 todo 计划的 `2/4`、当前子任务和正在执行的工具；全屏面板列出全部会话/项目与事件时间线。
+以下截图来自真实运行中的 DSH 桌面端完整窗口（Windows，`dsh-longstatus-monitor@0.9.0`，2026-12-24 采集），不是 mock / 离线 Demo：完整窗口图显示真实 todo 计划的 `1/4`、当前子任务和正在执行的工具（左侧栏私人会话列表与余额已模糊）；全屏面板列出全部会话/项目与事件时间线。
 
-![LongStatus 浮窗卡片：真实 todo 2/4、当前子任务与正在执行的工具](screenshots/longstatus-widget.png)
+![DSH 桌面端完整窗口中的 LongStatus 浮窗：真实 todo 1/4、当前子任务与正在执行的工具](screenshots/longstatus-widget.png)
 
 ![LongStatus 全项目任务监控：会话、todo 列表与事件时间线](screenshots/longstatus-panel.png)
 
