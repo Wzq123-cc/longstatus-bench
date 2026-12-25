@@ -1,17 +1,30 @@
 # dsh-longstatus-monitor
 
-LongStatus 任务监视插件（DSH host plugin，v0.9.0）。**安装并启用后自动生效**：插件监听 DSH 中**每个项目/会话**的会话事件（turn、step、工具调用、todo 计划、错误），自动生成任务进度并显示在右下角浮窗和全屏面板里——**不需要对 agent 说“用 longstatus”，也不需要调用任何特殊工具**。
+**让 DSH 的长任务不再“沉默”：安装即自动显示真实进度、当前工具与失败/停滞告警。**
 
-> 入口是自动的：插件启用后，普通对话/任务完成过程中，进度会自己更新。
-> `longstatus_*` 下载工具仍然保留，但只是可选的下载增强，不是监视器的入口。
+`dsh-longstatus-monitor` 是 DeepSeek Harness（DSH）的 host 插件。启用后自动监听每个项目/会话的会话事件（turn、step、工具调用、todo 计划、错误），把状态显示在右下角浮窗和全屏面板里。**不需要改任务脚本，不需要让 agent 调用 `longstatus_*`，也不需要特殊提示词。**
 
-## 当前界面（真实 DSH 实例）
+- **真实进度**：只有 agent 用 `todo_write` 写下计划后才显示 `x/y`、当前子任务和 ETA；没有计划时显示 `—`、本轮计时和当前工具动作，不编造进度。
+- **异常主动告知**：任意工具的失败、长时间无结果、失败后重试都会弹 toast、变色并进入事件时间线；长时间步骤完成也有绿色提示。
+- **可选强制 todo 开关**：开启后根会话未写 todo 前不能调用其他工具，默认关闭并持久化。
+- **可选下载增强**：`longstatus_*` 提供字节进度、断点续传、代理与 cookie；不启用也不影响自动监视。
 
-以下截图来自真实运行中的 DSH 桌面端完整窗口（Windows，`dsh-longstatus-monitor@0.9.0`，2026-12-24 采集），不是 mock / 离线 Demo：完整窗口图显示真实 todo 计划的 `1/4`、当前子任务和正在执行的工具（左侧栏私人会话列表与余额已模糊）；全屏面板列出全部会话/项目与事件时间线。
+## 安装（30 秒）
 
-![DSH 桌面端完整窗口中的 LongStatus 浮窗：真实 todo 1/4、当前子任务与正在执行的工具](screenshots/longstatus-widget.png)
+1. 打开 DSH 的「插件」→「添加插件」。
+2. 输入包名，安装并启用：
 
-![LongStatus 全项目任务监控：会话、todo 列表与事件时间线](screenshots/longstatus-panel.png)
+   ```text
+   dsh-longstatus-monitor
+   ```
+
+3. 刷新 DSH 页面。右下角出现「任务监视」浮窗；执行任意多步骤任务即可看到真实 todo 进度、当前工具和告警。
+
+本地源码安装 / 更新见文末「本地源码安装」。以下两张图来自真实运行中的 DSH 桌面端（Windows，`0.9.0`，2026-12-24 采集），不是 mock / 离线 Demo；左侧栏私人会话列表与余额已模糊。
+
+![DSH 桌面端完整窗口中的 LongStatus 浮窗：真实 todo 1/4、当前子任务与正在执行的工具](https://raw.githubusercontent.com/Wzq123-cc/longstatus-bench/main/dsh-plugin/screenshots/longstatus-widget.png)
+
+![LongStatus 全项目任务监控：会话、todo 列表与事件时间线](https://raw.githubusercontent.com/Wzq123-cc/longstatus-bench/main/dsh-plugin/screenshots/longstatus-panel.png)
 
 ## 自动监视能显示什么
 
@@ -59,39 +72,23 @@ Cookie 持久化说明：
 - SHA-256 在校验阶段对完整 `.part` 文件计算，续传完成后同样校验；
 - 不支持 Range 的服务器也能正常工作（会自动回退到 200 全量下载）。
 
-## 使用
-
-**方式 A：从 npm 安装（推荐）**
-
-1. 打开 DSH 的「插件」→「添加插件」，输入 npm 包名（也可固定版本）：
-
-   ```text
-   dsh-longstatus-monitor
-   ```
-
-   或 `dsh-longstatus-monitor@0.9.0`。
-2. 点击「安装」→「立即启用」，刷新 DSH 页面，右下角出现「任务监视」浮窗。
-
-**方式 B：从仓库本地目录安装（未发布时或用最新源码时）**
+## 本地源码安装 / 更新
 
 1. 获取仓库：`git clone https://github.com/Wzq123-cc/longstatus-bench.git`（或从 GitHub 下载 ZIP 并解压）。
-2. DSH 插件页「插件」→「添加插件」→ 输入本地目录（把路径换成你机器上的实际下载位置）：
+2. DSH「插件」→「添加插件」→ 输入本地目录（把路径换成实际下载位置）：
 
    ```text
    <你的下载位置>\longstatus-bench\dsh-plugin
    ```
 
-   例如 Windows 下可能是 `C:\tools\longstatus-bench\dsh-plugin`；本机开发时是 `C:\DSH\longstatus-bench\dsh-plugin`。然后「安装」→「立即启用」。desktop profile 由 Electron 管理，不能用 `dsh plugin --profile desktop add ...`。
-
-3. **更新 host 代码后**：重启 DSH，或在插件页关闭再启用插件（HMR 重新加载 host 代码），然后刷新 DSH 页面加载新的 widget 脚本。启用后**无需任何按项目配置**。
-
-4. 正常使用 DSH：让 agent 做任务即可。若任务是多步骤的，agent 按常规使用 `todo_write` 记录计划，监视器会自动显示 `x/y`、当前子任务和预计剩余。
-
-无需启动 `live_demo.py` 或任何外部后端，也不需要专门提示 agent 调用 `longstatus_*`。
+   例如 Windows 下可能是 `C:\tools\longstatus-bench\dsh-plugin`，本机开发时是 `C:\DSH\longstatus-bench\dsh-plugin`。然后「安装」→「立即启用」。desktop profile 由 Electron 管理，不能用 `dsh plugin --profile desktop add ...`。
+3. **更新 host 代码后**：重启 DSH，或在插件页关闭再启用插件，然后刷新 DSH 页面加载新的 widget 脚本。启用后无需任何按项目配置。
+4. 正常使用 DSH 即可：多步骤任务会让 agent 按常规调用 `todo_write`，监视器自动显示真实进度；无需启动 `live_demo.py` 或任何外部后端。
 
 ## 当前状态
 
-- 版本 `0.9.0`：自动监听 + 非下载工具失败/停滞/重试主动提示（toast + 告警）+ 常驻计时 + **移除无 todo 时的假 x/y / “本轮已完成步骤”**（只显示真实 todo 进度；没有计划时显示 `暂无 todo 计划` + 计时 + 当前动作）+ 强制计划与进度式汇报提示词 + **可持久化的“强制先写 todo 计划”开关（默认关；开启后 `tools.guard` 拦截未写计划时的非 todo 工具）** + 长步骤完成的正向提示 + 可选下载工具（headers / persistent cookies / HTTP(S)/SOCKS5 proxy + env auto / destination lock / Range resume）；已在本机 `desktop` profile 以本地 link 方式安装并启用。
+- **发布**：`dsh-longstatus-monitor@0.9.0` 已在 npm 上线，可在 DSH「插件」→「添加插件」输入包名安装。`0.9.1` 是展示更新：缩短包描述、补充 `task-progress`/`todo`/`eta`/`auto-monitor` 等关键词、重写本 README 首屏并使用绝对图片地址，功能与 `0.9.0` 相同。
+- 版本 `0.9.0`（功能基线）：自动监听 + 非下载工具失败/停滞/重试主动提示（toast + 告警）+ 常驻计时 + **移除无 todo 时的假 x/y / “本轮已完成步骤”**（只显示真实 todo 进度；没有计划时显示 `暂无 todo 计划` + 计时 + 当前动作）+ 强制计划与进度式汇报提示词 + **可持久化的“强制先写 todo 计划”开关（默认关；开启后 `tools.guard` 拦截未写计划时的非 todo 工具）** + 长步骤完成的正向提示 + 可选下载工具（headers / persistent cookies / HTTP(S)/SOCKS5 proxy + env auto / destination lock / Range resume）；已在本机 `desktop` profile 安装并启用（当前使用 npm 0.9.0）。
 - **已在真实 DSH 进程内验证自动模式**：通过插件页/HMR 重载并刷新页面后，没有调用任何 `longstatus_*` 工具，插件自动捕获了当前会话的标题、`C:\DSH` 工作目录、正在执行的 `ops_bash` 工具调用；在本轮 `todo_write` 后，状态接口和浮窗自动显示 `2/4`、当前子任务、当前工具动作与耗时；全屏面板在 mock + 浏览器 e2e 中验证了多项目/会话（2 个不同项目、4/4 完成与事件时间线）。
 - Node 测试：`cd dsh-plugin && node --test test/*.test.mjs`（20 项）：自动监视、插件注册、设置持久化、下载管理；传输测试覆盖自定义 headers、初始 Cookie、重定向 `Set-Cookie`、跨任务/重启持久化 Cookie、带认证的 HTTP 代理、HTTPS `CONNECT` 代理、带认证的 SOCKS5（http 与 https 目标）、环境变量 `HTTP_PROXY` + `NO_PROXY` 自动选择、任务内断线续传、跨任务取消后续传、服务器忽略 Range 的回退、无效代理拒绝、同一 destination 并发拒绝；自动监视测试覆盖非下载工具的失败、重试、长时间无结果和恢复告警，以及**无 todo 时不编造 x/y** 的回归测试；插件测试覆盖设置开关持久化、开启后无计划拦截 `ops_bash`、`todo_write` 放行、写计划后放行和关闭后恢复。
 - **真实 DSH 工具链路验证（v0.4.0）**：重载插件后工具 schema 已包含 `headers`/`cookies`/`proxy`/`resume`；实际调用 `longstatus_start_download` 传入自定义 header、Cookie、本地认证代理 URL 和 `expected_sha256`，成功下载 64 KB 并通过 SHA-256 校验。v0.5.0 新增 SOCKS5 / 持久 Cookie / 并发拒绝 / env 自动代理由上述 Node 传输测试和本地 HTTP/HTTPS/代理夹具覆盖。
@@ -109,7 +106,7 @@ Cookie 持久化说明：
 - 状态与事件历史保存在 host 内存：页面刷新不影响监听；**DSH 进程重启后事件历史/计时会清空**（标题与 todo 集合会尽量从会话投影恢复，但需要新事件进入进行中状态）。空事件时浮窗显示等待。
 - 监视当前 profile 内的所有会话（包括子代理会话）；没有按项目/会话过滤或暂停开关。
 - 可选下载工具支持简单 HTTP(S) GET、headers/cookies、HTTP(S)/SOCKS5 代理、环境变量自动代理和 Range 续传；但**不支持 PAC 脚本/系统代理界面自动发现**，SOCKS 仅支持 SOCKS5（含 user/pass 认证），不支持自定义 CA/跳过 TLS 校验；Cookie 明文保存在 `~/.dsh/longstatus/cookies.json`，不自动从浏览器读取；服务器不支持 Range 时**协议上无法真正续传**，只能从头重下；下载任务本身在内存中，DSH 重启会终止进行中的任务（之后用相同 destination 再启动可续传 `.part`）。同一 destination 的并发任务现在会被拒绝（`destination busy`），不会互相覆盖。
-- 界面为中文；未在 Windows 以外平台实机验证；未发布到插件市场。
+- 界面为中文；未在 Windows 以外平台实机验证；已发布到 npm，可在 DSH「插件」页输入 `dsh-longstatus-monitor` 安装（`0.9.0` 起）；`0.9.1` 为展示文案、关键词与 README 首屏优化。
 
 ## 文件
 
