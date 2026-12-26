@@ -290,6 +290,60 @@ test('model stream tracks stage elapsed, chunks, chars and switches to the tool 
   assert.equal(state.currentSession.stage.coarse, true)
 })
 
+test('narration is required after a failed or long step and clears on visible assistant text', () => {
+  let now = 1000
+  const monitor = new SessionMonitor({ now: () => now, narrationThresholdMs: 5000 })
+  const session = makeSession('s-narr', 'C:/work/narr')
+
+  monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
+  monitor.onSessionEvent(session, event('tool/call', 2000, {
+    turn: 1, step: 1, callId: 'f1', name: 'read', arguments: '{"file_path":"C:/work/narr/missing.txt"}',
+  }))
+  now = 3000
+  monitor.onSessionEvent(session, event('tool/result', 3000, {
+    turn: 1,
+    step: 1,
+    message: {
+      toolCallId: 'f1',
+      isError: true,
+      content: [{ type: 'text', text: 'file not found' }],
+    },
+    error: { name: 'ReadError' },
+  }))
+  let state = monitor.publicState()
+  assert.equal(state.currentSession.narration.required, true)
+  assert.match(state.currentSession.brief.problem.text, /file not found/)
+  assert.match(state.currentSession.brief.next, /下一步：/)
+  assert.ok(monitor.narrationAdvice('s-narr'))
+  assert.ok(monitor.requestNarration('s-narr'))
+  // One nudge per requirement, so a silent model cannot deadlock forever.
+  assert.equal(monitor.narrationAdvice('s-narr'), null)
+
+  monitor.onSessionEvent(session, event('assistant/message', 4000, {
+    turn: 1,
+    step: 2,
+    message: { content: [{ type: 'text', text: '读取失败，文件不存在；我将改用 glob 搜索正确路径，然后继续。' }] },
+  }))
+  state = monitor.publicState()
+  assert.equal(state.currentSession.narration.required, false)
+  assert.equal(state.currentSession.narration.lastAssistantTextAt, 4000)
+
+  // A long successful tool also requires a user-visible post-result update.
+  monitor.onSessionEvent(session, event('turn/start', 4500, { turn: 2 }))
+  monitor.onSessionEvent(session, event('tool/call', 5000, {
+    turn: 2, step: 1, callId: 'l1', name: 'ops_bash', arguments: '{"command":"sleep 5"}',
+  }))
+  now = 11000
+  monitor.onSessionEvent(session, event('tool/result', 11000, {
+    turn: 2,
+    step: 1,
+    message: { toolCallId: 'l1', content: [{ type: 'text', text: 'ok' }] },
+  }))
+  state = monitor.publicState()
+  assert.equal(state.currentSession.narration.required, true)
+  assert.equal(state.currentSession.brief, null)
+})
+
 test('session monitor detects generic tool failures, retries, stalls and recovery', () => {
   let now = 1000
   const monitor = new SessionMonitor({ now: () => now, toolStallThresholdMs: 1000 })

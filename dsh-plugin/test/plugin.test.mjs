@@ -150,6 +150,7 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.match(mock.prompts[0].text(), /非下载/)
     assert.match(mock.prompts[0].text(), /强制计划规则/)
     assert.match(mock.prompts[0].text(), /长任务自拆/)
+    assert.match(mock.prompts[0].text(), /长任务进展播报/)
     assert.match(mock.prompts[0].text(), /拆分/)
     assert.ok(mock.prompts[0].text().includes('主动'))
 
@@ -255,6 +256,38 @@ test('plugin registers tools, routes, system prompt and widget injection', async
             { content: '一个很长的子任务：读取代码', status: 'in_progress' },
             { content: '一个很长的子任务：修改代码', status: 'pending' },
           ],
+        },
+      })
+    }
+    assert.equal(guard({ name: 'ops_bash', agent }), undefined)
+    const now = Date.now()
+    for (const cb of mock.listeners['session/event'] || []) {
+      cb(guardSession, {
+        type: 'tool/call',
+        time: now,
+        data: { turn: 1, step: 1, callId: 'guard-fail', name: 'read', arguments: '{"file_path":"missing"}' },
+      })
+      cb(guardSession, {
+        type: 'tool/result',
+        time: now + 10,
+        data: {
+          message: {
+            toolCallId: 'guard-fail',
+            isError: true,
+            content: [{ type: 'text', text: 'missing file' }],
+          },
+        },
+      })
+    }
+    assert.match(guard({ name: 'ops_bash', agent }), /进展播报/)
+    for (const cb of mock.listeners['session/event'] || []) {
+      cb(guardSession, {
+        type: 'assistant/message',
+        time: now + 20,
+        data: {
+          message: {
+            content: [{ type: 'text', text: '读取失败：文件不存在。我将改用 glob 找到正确路径后继续。' }],
+          },
         },
       })
     }

@@ -29,6 +29,9 @@
     ".dsh-ls-current { font-size: 12px; line-height: 1.45; color: #111827; min-height: 18px; overflow-wrap: anywhere; }",
     ".dsh-ls-action { font-size: 11.5px; line-height: 1.45; color: #6b7280; min-height: 16px; overflow-wrap: anywhere; }",
     ".dsh-ls-hint { display: none; font-size: 11px; line-height: 1.45; padding: 6px 8px; border-radius: 7px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }",
+    ".dsh-ls-note { display: none; white-space: pre-line; font-size: 11.5px; line-height: 1.5; padding: 6px 8px; border-radius: 7px; border: 1px solid #e5e7eb; background: #f8fafc; color: #374151; overflow-wrap: anywhere; }",
+    ".dsh-ls-note.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }",
+    ".dsh-ls-note.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
     ".dsh-ls-alert-line { display: none; font-size: 11.5px; line-height: 1.45; padding: 6px 8px; border-radius: 7px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }",
     ".dsh-ls-alert-line.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }",
     ".dsh-ls-alert-line.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
@@ -172,6 +175,16 @@
     return "";
   }
 
+  function briefNote(brief) {
+    if (!brief) return null;
+    var lines = [];
+    if (brief.problem) lines.push(brief.problem.text);
+    if (brief.resolved) lines.push(brief.resolved.text);
+    if (brief.next) lines.push(brief.next);
+    if (!lines.length) return null;
+    return { text: lines.join("\n"), tone: brief.resolved ? "ok" : "error" };
+  }
+
   function fmtChars(n) {
     var value = Math.max(0, Number(n) || 0);
     if (value >= 1000) return (value / 1000).toFixed(1) + "k";
@@ -279,16 +292,17 @@
     var stageBarFill = mk("i");
     stageBar.appendChild(stageBarFill);
     var longHint = mk("div", "dsh-ls-hint", "");
+    var progressNote = mk("div", "dsh-ls-note", "");
     var alertLine = mk("div", "dsh-ls-alert-line", "");
     var cardBar = mk("div", "dsh-ls-bar");
     var cardBarFill = mk("i");
     cardBar.appendChild(cardBarFill);
     var metaLine = mk("div", "dsh-ls-meta", "自动跟踪当前会话的 turn / tool / todo 事件");
     var forceRow = mk("div", "dsh-ls-force-row");
-    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制 todo 计划（未写/超长时拦截）"));
+    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制 todo 计划（未写/超长/缺进展时拦截）"));
     var forceBtn = mk("button", "dsh-ls-btn", "关");
     forceBtn.type = "button";
-    forceBtn.title = "开启后：没有 todo 计划时拒绝非 todo_write 工具；当前子任务运行超过约 90 秒或 3 个工具调用时，也会要求先拆分再继续。简单问题可关闭";
+    forceBtn.title = "开启后：没有 todo 计划时拒绝非 todo_write 工具；当前子任务运行超过约 90 秒或 3 个工具调用时要求先拆分；长任务/失败/重试后没有先用文字向用户说明时，下一次工具调用会被拦截一次。简单问题可关闭";
     forceRow.appendChild(forceBtn);
     var mini = mk("div", "dsh-ls-mini");
 
@@ -298,6 +312,7 @@
     cardBody.appendChild(actionLine);
     cardBody.appendChild(stageBar);
     cardBody.appendChild(longHint);
+    cardBody.appendChild(progressNote);
     cardBody.appendChild(alertLine);
     cardBody.appendChild(cardBar);
     cardBody.appendChild(metaLine);
@@ -323,7 +338,7 @@
     mTitleWrap.appendChild(mk("div", "dsh-ls-modal-sub", "自动监听所有 DSH 会话 · 无需调用工具 · 页面刷新不影响监听"));
     var mForce = mk("button", "dsh-ls-btn", "强制 todo：关");
     mForce.type = "button";
-    mForce.title = "强制 todo 计划开关（未写或超长未拆时拦截）";
+    mForce.title = "强制 todo 计划开关（未写、超长未拆或缺进展说明时拦截）";
     var mClose = mk("button", "dsh-ls-btn dsh-ls-btn-icon", "×");
     mClose.type = "button";
     mClose.title = "关闭";
@@ -560,17 +575,29 @@
         longHint.textContent = "";
       }
 
-      var latestAlert = alerts.length ? alerts[alerts.length - 1] : null;
-      if (latestAlert && Date.now() - Number(latestAlert.t || 0) <= 60000) {
-        alertLine.style.display = "block";
-        alertLine.className = "dsh-ls-alert-line tone-" + (latestAlert.tone || "warn");
-        alertLine.textContent =
-          (latestAlert.tone === "ok" ? "✓ " : "⚠ ") +
-          (latestAlert.sessionTitle ? "[" + latestAlert.sessionTitle + "] " : "") +
-          (latestAlert.text || "");
-      } else {
+      var brief = current && current.status === "running" ? current.brief : null;
+      var note = briefNote(brief);
+      if (note) {
+        progressNote.style.display = "block";
+        progressNote.className = "dsh-ls-note tone-" + note.tone;
+        progressNote.textContent = note.text;
         alertLine.style.display = "none";
         alertLine.textContent = "";
+      } else {
+        progressNote.style.display = "none";
+        progressNote.textContent = "";
+        var latestAlert = alerts.length ? alerts[alerts.length - 1] : null;
+        if (latestAlert && Date.now() - Number(latestAlert.t || 0) <= 60000) {
+          alertLine.style.display = "block";
+          alertLine.className = "dsh-ls-alert-line tone-" + (latestAlert.tone || "warn");
+          alertLine.textContent =
+            (latestAlert.tone === "ok" ? "✓ " : "⚠ ") +
+            (latestAlert.sessionTitle ? "[" + latestAlert.sessionTitle + "] " : "") +
+            (latestAlert.text || "");
+        } else {
+          alertLine.style.display = "none";
+          alertLine.textContent = "";
+        }
       }
 
       if (current && plan && plan.completed > 0) {
@@ -679,6 +706,14 @@
         wrap.appendChild(mk("div", "dsh-ls-action", action));
       } else if (todo.total > 0 && todo.completed < todo.total) {
         wrap.appendChild(mk("div", "dsh-ls-action", "本轮已结束，计划尚未全部完成"));
+      }
+
+      var sessionBrief = session.status === "running" ? session.brief : null;
+      var sessionNote = briefNote(sessionBrief);
+      if (sessionNote) {
+        var noteEl = mk("div", "dsh-ls-note tone-" + sessionNote.tone, sessionNote.text);
+        noteEl.style.display = "block";
+        wrap.appendChild(noteEl);
       }
 
       if (plan && plan.longRunning) {

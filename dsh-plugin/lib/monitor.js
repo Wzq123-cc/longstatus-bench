@@ -12,6 +12,16 @@ const DEFAULT_MODEL_ESTIMATE_MS = 20000
 const DEFAULT_TODO_SPLIT_MS = 90000
 const DEFAULT_TODO_SPLIT_TOOLS = 3
 
+function assistantTextOf(data) {
+  const content = data && data.message && data.message.content
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter((block) => block && block.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text)
+    .join(' ')
+    .trim()
+}
+
 function median(values) {
   const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b)
   if (!sorted.length) return null
@@ -174,6 +184,11 @@ function createSessionState(id, cwd = '') {
       lastFirstChunkMs: null,
     },
     modelDurations: [],
+    lastAssistantTextAt: null,
+    narrationRequiredAt: null,
+    narrationNudgedAt: null,
+    lastProblem: null,
+    lastRecovery: null,
   }
 }
 
@@ -193,6 +208,7 @@ export class SessionMonitor {
     )
     this.defaultTodoEstimateMs = Math.max(1000, Number(options.defaultTodoEstimateMs) || DEFAULT_TODO_ESTIMATE_MS)
     this.defaultModelEstimateMs = Math.max(1000, Number(options.defaultModelEstimateMs) || DEFAULT_MODEL_ESTIMATE_MS)
+    this.narrationThresholdMs = Math.max(1000, Number(options.narrationThresholdMs) || 10000)
     this._timer = null
   }
 
@@ -431,6 +447,12 @@ export class SessionMonitor {
     state.lastAlert = alert
     this.alerts.push(alert)
     if (this.alerts.length > 100) this.alerts.splice(0, this.alerts.length - 100)
+    if (type === 'failure' || type === 'stall') {
+      state.lastProblem = { type, text, at: alert.t }
+      state.lastRecovery = null
+    } else if ((type === 'recovered' || type === 'milestone') && state.lastProblem) {
+      state.lastRecovery = { type, text, at: alert.t }
+    }
     return alert
   }
 
@@ -452,6 +474,7 @@ export class SessionMonitor {
         const text = `长时间无结果：${call.action} 已运行 ${(elapsed / 1000).toFixed(1)}s（可能仍在执行）`
         this._pushEvent(state, 'tool/stall', 'warn', text, now)
         this._pushAlert(state, 'stall', 'warn', text, now)
+        this._requireNarration(state, now)
       }
     }
   }
@@ -538,6 +561,11 @@ export class SessionMonitor {
       state.todoMeta = new Map()
       state.todoDurations = []
       this._resetModelPhase(state)
+      state.lastAssistantTextAt = null
+      state.narrationRequiredAt = null
+      state.narrationNudgedAt = null
+      state.lastProblem = null
+      state.lastRecovery = null
       this._pushEvent(state, 'turn/start', 'info', '开始新一轮任务', at)
       return
     }
@@ -579,7 +607,18 @@ export class SessionMonitor {
       if (state.status !== 'running') state.status = 'running'
       if (state.turn == null) state.turn = data.turn ?? null
       if (state.turnStartedAt == null) state.turnStartedAt = at
+      const assistantText = assistantTextOf(data)
       this._finishModelPhase(state, at)
+      if (assistantText) {
+        state.lastAssistantTextAt = at
+        state.narrationRequiredAt = null
+        state.narrationNudgedAt = null
+      } else if (
+        state.modelPhase.lastDurationMs != null &&
+        state.modelPhase.lastDurationMs >= this.narrationThresholdMs
+      ) {
+        this._requireNarration(state, at)
+      }
       state.lastAssistantAt = at
       return
     }
@@ -658,10 +697,15 @@ export class SessionMonitor {
           `${call.stalled ? '（已长时间无结果）' : ''}：${call.error}`
         this._pushEvent(state, 'tool/error', 'error', text, at)
         this._pushAlert(state, 'failure', 'error', text, at)
+        this._requireNarration(state, at)
       } else {
         if (call.signature) state.failedCalls.delete(call.signature)
         state.turnTools.done += 1
-        if (call.stalled) {
+        if (call.attempt > 1) {
+          const retrySuccess = `重试成功：${call.action}（第 ${call.attempt} 次，用时 ${(call.durationMs / 1000).toFixed(1)}s）`
+          this._pushEvent(state, 'tool/recovered', 'ok', retrySuccess, at)
+          this._pushAlert(state, 'recovered', 'ok', retrySuccess, at)
+        } else if (call.stalled) {
           const recovered = `已恢复：${call.action} 完成（总用时 ${(call.durationMs / 1000).toFixed(1)}s）`
           this._pushEvent(state, 'tool/recovered', 'ok', recovered, at)
           this._pushAlert(state, 'recovered', 'ok', recovered, at)
@@ -669,8 +713,11 @@ export class SessionMonitor {
         if (call.durationMs >= 2000) {
           this._pushEvent(state, 'tool/done', 'ok', `${call.action} 完成（${(call.durationMs / 1000).toFixed(1)}s）`, at)
         }
-        if (call.durationMs >= 10000 && !call.stalled) {
+        if (call.durationMs >= 10000 && !call.stalled && call.attempt <= 1) {
           this._pushAlert(state, 'milestone', 'ok', `已完成：${call.action}（用时 ${(call.durationMs / 1000).toFixed(1)}s）`, at)
+        }
+        if (call.stalled || call.durationMs >= this.narrationThresholdMs) {
+          this._requireNarration(state, at)
         }
       }
       return
@@ -788,6 +835,28 @@ export class SessionMonitor {
       toolCount,
       reason: byTime ? 'time' : 'tools',
     }
+  }
+
+  _requireNarration(state, at) {
+    const time = Number.isFinite(at) ? at : this.now()
+    state.narrationRequiredAt = time
+    state.narrationNudgedAt = null
+  }
+
+  narrationAdvice(sessionId) {
+    const state = this.sessions.get(sessionId)
+    if (!state || state.narrationRequiredAt == null) return null
+    if (state.lastAssistantTextAt != null && state.lastAssistantTextAt >= state.narrationRequiredAt) return null
+    if (state.narrationNudgedAt === state.narrationRequiredAt) return null
+    return { requiredAt: state.narrationRequiredAt }
+  }
+
+  requestNarration(sessionId) {
+    const advice = this.narrationAdvice(sessionId)
+    if (!advice) return null
+    const state = this.sessions.get(sessionId)
+    state.narrationNudgedAt = advice.requiredAt
+    return advice
   }
 
   _sessionSnapshot(state, now) {
@@ -914,6 +983,34 @@ export class SessionMonitor {
       typicalMs: modelTypicalMs,
       coarse: modelTypicalIsCoarse,
     }
+    const hasIncident = Boolean(state.lastProblem || state.lastRecovery)
+    let brief = null
+    if (hasIncident) {
+      const latestRecovery = Boolean(
+        state.lastRecovery && (!state.lastProblem || state.lastRecovery.at >= state.lastProblem.at),
+      )
+      let next = null
+      if (currentTool) {
+        if ((currentTool.attempt || 1) > 1) {
+          next = `重试中：正在再次执行 ${currentTool.action}（第 ${currentTool.attempt} 次）`
+        } else {
+          next = `${latestRecovery ? '继续' : '下一步'}：正在执行 ${currentTool.action}`
+        }
+      } else if (state.status === 'running') {
+        next = `${latestRecovery ? '继续' : '下一步'}：${
+          stage && stage.type === 'model' ? 'agent 正在处理下一步' : '等待 agent 处理'
+        }`
+      }
+      brief = {
+        problem: state.lastProblem
+          ? { type: state.lastProblem.type, text: state.lastProblem.text, at: state.lastProblem.at }
+          : null,
+        resolved: state.lastRecovery
+          ? { type: state.lastRecovery.type, text: state.lastRecovery.text, at: state.lastRecovery.at }
+          : null,
+        next,
+      }
+    }
     const estimate = this._todoEstimate(state, items)
     const percent = total > 0 ? completed / total : null
     let currentAction = '空闲'
@@ -943,6 +1040,13 @@ export class SessionMonitor {
         : null,
       stage,
       model,
+      brief,
+      narration: {
+        required: state.narrationRequiredAt != null,
+        requiredAt: state.narrationRequiredAt,
+        nudgedAt: state.narrationNudgedAt,
+        lastAssistantTextAt: state.lastAssistantTextAt,
+      },
       turnTools: { ...state.turnTools },
       todo: {
         total,
