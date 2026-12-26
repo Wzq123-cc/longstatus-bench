@@ -288,6 +288,10 @@
     head.style.top = "0";
     head.style.zIndex = "3";
     head.style.background = "#ffffff";
+    head.style.cursor = "grab";
+    head.style.userSelect = "none";
+    head.style.webkitUserSelect = "none";
+    head.style.touchAction = "none";
     head.appendChild(mk("span", "dsh-ls-title", "LongStatus 任务监视"));
     var headActions = mk("div", "dsh-ls-actions");
     var fullBtn = mk("button", "dsh-ls-btn", "全部任务");
@@ -430,9 +434,13 @@
     }
 
     var POS_KEY = "dsh-longstatus-pill-pos-v1";
+    var CARD_POS_KEY = "dsh-longstatus-card-pos-v1";
+    var TOP_SAFE = 56;
     var dragState = null;
+    var cardDragState = null;
     var suppressPillClickUntil = 0;
     var cardAnchor = null;
+    var cardManualPos = null;
     function clampRootPos(x, y) {
       var margin = 6;
       var w = pill.offsetWidth || 110;
@@ -460,6 +468,32 @@
         if (pos && typeof pos.x === "number" && typeof pos.y === "number") applyRootPos(pos.x, pos.y);
       } catch (_) {}
     }
+    function clampCardPos(x, y, width, height) {
+      var margin = 6;
+      var minTop = Math.min(TOP_SAFE, Math.max(margin, window.innerHeight - height - margin));
+      var maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      var maxTop = Math.max(minTop, window.innerHeight - height - margin);
+      return {
+        x: Math.max(margin, Math.min(maxLeft, x)),
+        y: Math.max(minTop, Math.min(maxTop, y)),
+      };
+    }
+    function saveCardPos(x, y) {
+      try { localStorage.setItem(CARD_POS_KEY, JSON.stringify({ x: x, y: y })); } catch (_) {}
+    }
+    function readCardPos() {
+      try {
+        var raw = localStorage.getItem(CARD_POS_KEY);
+        if (!raw) return null;
+        var pos = JSON.parse(raw);
+        if (pos && typeof pos.x === "number" && typeof pos.y === "number") return pos;
+      } catch (_) {}
+      return null;
+    }
+    function clearCardPos() {
+      cardManualPos = null;
+      try { localStorage.removeItem(CARD_POS_KEY); } catch (_) {}
+    }
     function positionCard(anchor) {
       if (!anchor || card.style.display === "none") return;
       var margin = 6;
@@ -468,20 +502,28 @@
       card.style.right = "auto";
       card.style.bottom = "auto";
       card.style.maxWidth = "calc(100vw - 12px)";
-      card.style.maxHeight = Math.max(160, window.innerHeight - margin * 2) + "px";
+      card.style.maxHeight = Math.max(160, window.innerHeight - TOP_SAFE - margin) + "px";
       card.style.overflowY = "auto";
       var rect = card.getBoundingClientRect();
       var width = rect.width || 366;
       var height = rect.height || 300;
+      if (cardManualPos) {
+        var pinned = clampCardPos(cardManualPos.x, cardManualPos.y, width, height);
+        card.style.left = Math.round(pinned.x) + "px";
+        card.style.top = Math.round(pinned.y) + "px";
+        return;
+      }
       var left = anchor.right - width;
       left = Math.max(margin, Math.min(window.innerWidth - width - margin, left));
-      var above = anchor.top - gap - margin;
+      var minTop = Math.min(TOP_SAFE, Math.max(margin, window.innerHeight - height - margin));
+      var maxTop = Math.max(minTop, window.innerHeight - height - margin);
+      var above = anchor.top - gap - minTop;
       var below = window.innerHeight - anchor.bottom - gap - margin;
       var top;
       if (height <= above) top = anchor.top - height - gap;
       else if (height <= below) top = anchor.bottom + gap;
-      else top = margin;
-      top = Math.max(margin, Math.min(window.innerHeight - height - margin, top));
+      else top = minTop;
+      top = Math.max(minTop, Math.min(maxTop, top));
       card.style.left = Math.round(left) + "px";
       card.style.top = Math.round(top) + "px";
     }
@@ -526,6 +568,7 @@
       if (moved) {
         suppressPillClickUntil = Date.now() + 250;
         saveRootPos(lastX, lastY);
+        clearCardPos();
       } else if (!cancelled) {
         suppressPillClickUntil = Date.now() + 250;
         openCard();
@@ -535,6 +578,7 @@
     pill.addEventListener("pointercancel", function (event) { endPillDrag(event, true); });
     function openCard() {
       cardAnchor = pill.getBoundingClientRect();
+      cardManualPos = readCardPos();
       card.style.display = "block";
       pill.style.display = "none";
       positionCard(cardAnchor);
@@ -547,6 +591,56 @@
       }
       openCard();
     });
+    function endCardDrag(event) {
+      if (!cardDragState) return;
+      if (event && event.pointerId !== undefined && event.pointerId !== cardDragState.pointerId) return;
+      var moved = cardDragState.moved;
+      var lastX = cardDragState.lastX;
+      var lastY = cardDragState.lastY;
+      cardDragState = null;
+      head.style.cursor = "grab";
+      try { head.releasePointerCapture(event.pointerId); } catch (_) {}
+      if (moved) {
+        cardManualPos = { x: lastX, y: lastY };
+        saveCardPos(lastX, lastY);
+      }
+    }
+    head.addEventListener("pointerdown", function (event) {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      var target = event.target;
+      if (target && target.closest && target.closest("button")) return;
+      var rect = card.getBoundingClientRect();
+      cardDragState = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        cardX: rect.left,
+        cardY: rect.top,
+        lastX: rect.left,
+        lastY: rect.top,
+        moved: false
+      };
+      try { head.setPointerCapture(event.pointerId); } catch (_) {}
+      head.style.cursor = "grabbing";
+      event.preventDefault();
+    });
+    head.addEventListener("pointermove", function (event) {
+      if (!cardDragState || event.pointerId !== cardDragState.pointerId) return;
+      var dx = event.clientX - cardDragState.startX;
+      var dy = event.clientY - cardDragState.startY;
+      if (!cardDragState.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      cardDragState.moved = true;
+      var rect = card.getBoundingClientRect();
+      var p = clampCardPos(cardDragState.cardX + dx, cardDragState.cardY + dy, rect.width, rect.height);
+      card.style.left = Math.round(p.x) + "px";
+      card.style.top = Math.round(p.y) + "px";
+      cardManualPos = { x: p.x, y: p.y };
+      cardDragState.lastX = p.x;
+      cardDragState.lastY = p.y;
+      event.preventDefault();
+    });
+    head.addEventListener("pointerup", endCardDrag);
+    head.addEventListener("pointercancel", endCardDrag);
     window.addEventListener("resize", function () {
       if (root.style.left && root.style.top) {
         var rect = root.getBoundingClientRect();

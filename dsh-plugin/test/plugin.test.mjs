@@ -174,6 +174,10 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.ok(widget.body.includes('-webkit-app-region: no-drag'))
     assert.ok(widget.body.includes('suppressPillClickUntil'))
     assert.ok(widget.body.includes('function openCard'))
+    assert.ok(widget.body.includes('TOP_SAFE = 56'))
+    assert.ok(widget.body.includes('CARD_POS_KEY'))
+    assert.ok(widget.body.includes('function clampCardPos'))
+    assert.ok(widget.body.includes('head.addEventListener("pointerdown"'))
 
     const stateRoute = mock.routes.find((route) => route.path === '/dsh-longstatus/state')
     const emptyState = JSON.parse((await callRoute(stateRoute)).body)
