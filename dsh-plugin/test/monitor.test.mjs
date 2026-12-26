@@ -186,7 +186,7 @@ test('todo ETA falls back to tool history and ignores a long first task once qui
   assert.equal(state.currentSession.todo.items[2].estimateSeconds, 2)
 })
 
-test('overrun estimates are recalculated instead of staying exceeded', () => {
+test('overrun estimates are recalculated at each expiry and count down between them', () => {
   let now = 1000
   const monitor = new SessionMonitor({ now: () => now })
   const session = makeSession('s-reestimate', 'C:/work/reestimate')
@@ -213,6 +213,22 @@ test('overrun estimates are recalculated instead of staying exceeded', () => {
   assert.equal(state.currentSession.stage.reestimated, true)
   assert.equal(state.currentSession.stage.estimatedTotalMs, 60000)
   assert.equal(state.currentSession.stage.etaSeconds, 20)
+
+  // Between expiries the estimate stays fixed and the remaining time counts down.
+  now = 50000
+  const midway = monitor.publicState()
+  assert.equal(midway.currentSession.stage.estimatedTotalMs, 60000)
+  assert.equal(midway.currentSession.stage.etaSeconds, 12)
+  assert.equal(midway.currentSession.todo.items[0].estimatedTotalMs, 60000)
+  assert.equal(midway.currentSession.todo.etaSeconds, 42)
+
+  // Reaching that estimate triggers another re-estimate (60s -> 90s).
+  now = 62000
+  const again = monitor.publicState()
+  assert.equal(again.currentSession.stage.estimatedTotalMs, 90000)
+  assert.equal(again.currentSession.stage.etaSeconds, 30)
+  assert.equal(again.currentSession.todo.items[0].estimatedTotalMs, 90000)
+  assert.equal(again.currentSession.todo.etaSeconds, 60)
 })
 
 test('long todo detection uses elapsed time and tool count, and clears after re-splitting', () => {

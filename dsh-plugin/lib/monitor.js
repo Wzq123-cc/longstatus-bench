@@ -35,6 +35,21 @@ function extendedEstimateMs(elapsedMs, baseMs) {
   return Math.max(baseMs * 2, Math.ceil(elapsedMs * 1.5))
 }
 
+// Re-estimate only when the current estimate has actually been reached. The
+// new total then stays fixed (and the remaining time counts down) until it is
+// reached again; a long task can therefore be re-estimated again and again.
+function refreshEstimate(holder, elapsedMs, baseMs) {
+  let totalMs = Number.isFinite(holder && holder.reestimatedTotalMs) ? holder.reestimatedTotalMs : baseMs
+  let reestimated = Number.isFinite(holder && holder.reestimatedTotalMs)
+  if (!Number.isFinite(elapsedMs)) return { totalMs, reestimated }
+  while (elapsedMs >= totalMs) {
+    totalMs = extendedEstimateMs(elapsedMs, baseMs)
+    if (holder) holder.reestimatedTotalMs = totalMs
+    reestimated = true
+  }
+  return { totalMs, reestimated }
+}
+
 function nowMs() {
   return Date.now()
 }
@@ -188,6 +203,7 @@ function createSessionState(id, cwd = '') {
       toolCallChars: 0,
       lastDurationMs: null,
       lastFirstChunkMs: null,
+      reestimatedTotalMs: null,
     },
     modelDurations: [],
     lastAssistantTextAt: null,
@@ -274,6 +290,7 @@ export class SessionMonitor {
       toolCallChars: 0,
       lastDurationMs: previous.lastDurationMs ?? null,
       lastFirstChunkMs: previous.lastFirstChunkMs ?? null,
+      reestimatedTotalMs: null,
     }
   }
 
@@ -515,12 +532,14 @@ export class SessionMonitor {
         completedAt: null,
         durationMs: null,
         toolCount: 0,
+        reestimatedTotalMs: null,
       }
       const old = previous.get(item.content)
       if (item.status === 'in_progress') {
         if (!meta.startedAt || !old || old.status !== 'in_progress') {
           meta.startedAt = at
           meta.toolCount = 0
+          meta.reestimatedTotalMs = null
         }
         meta.completedAt = null
         meta.durationMs = null
@@ -537,6 +556,7 @@ export class SessionMonitor {
           meta.completedAt = null
           meta.durationMs = null
           meta.toolCount = 0
+          meta.reestimatedTotalMs = null
         }
       }
       nextMeta.set(item.content, meta)
@@ -656,6 +676,7 @@ export class SessionMonitor {
         durationMs: null,
         status: 'running',
         error: null,
+        reestimatedTotalMs: null,
       })
       if (state.tools.length > MAX_SESSION_TOOLS) state.tools.shift()
       state.turnTools.total += 1
@@ -812,11 +833,8 @@ export class SessionMonitor {
         remainingMs += baseline.ms
       } else if (item.status === 'in_progress') {
         const elapsed = Number.isFinite(item.elapsedMs) ? item.elapsedMs : 0
-        let expected = baseline.ms
-        if (elapsed >= baseline.ms) {
-          reestimated = true
-          expected = extendedEstimateMs(elapsed, baseline.ms)
-        }
+        const expected = Number.isFinite(item.estimatedTotalMs) ? item.estimatedTotalMs : baseline.ms
+        if (item.reestimated) reestimated = true
         remainingMs += Math.max(0, expected - elapsed)
       }
     }
@@ -887,9 +905,10 @@ export class SessionMonitor {
       const baseMs = baseline.ms
       let effectiveMs = baseMs
       let reestimated = false
-      if (elapsedMs !== null && elapsedMs >= baseMs) {
-        reestimated = true
-        effectiveMs = extendedEstimateMs(elapsedMs, baseMs)
+      if (item.status === 'in_progress' && elapsedMs !== null) {
+        const estimate = refreshEstimate(meta || {}, elapsedMs, baseMs)
+        effectiveMs = estimate.totalMs
+        reestimated = estimate.reestimated
       }
       return {
         content: item.content,
@@ -903,6 +922,7 @@ export class SessionMonitor {
           item.status === 'pending' || item.status === 'in_progress'
             ? Math.max(1, Math.round(effectiveMs / 1000))
             : null,
+        estimatedTotalMs: item.status === 'completed' ? null : effectiveMs,
         reestimated,
         toolCount,
         longRunning,
@@ -952,8 +972,9 @@ export class SessionMonitor {
         const typicalMs =
           typicalRaw !== null && typicalRaw > 0 ? Math.max(1000, typicalRaw) : this.defaultTodoEstimateMs
         const elapsedMs = currentToolElapsedMs || 0
-        const reestimated = elapsedMs >= typicalMs
-        const estimatedTotalMs = reestimated ? extendedEstimateMs(elapsedMs, typicalMs) : typicalMs
+        const refreshed = refreshEstimate(currentTool, elapsedMs, typicalMs)
+        const estimatedTotalMs = refreshed.totalMs
+        const reestimated = refreshed.reestimated
         stage = {
           type: 'tool',
           label: '工具执行',
@@ -975,8 +996,9 @@ export class SessionMonitor {
           ? (modelPhase.textChars || 0) + (modelPhase.reasoningChars || 0) + (modelPhase.toolCallChars || 0)
           : 0
         const elapsedMs = modelElapsedMs || 0
-        const reestimated = elapsedMs >= modelTypicalMs
-        const estimatedTotalMs = reestimated ? extendedEstimateMs(elapsedMs, modelTypicalMs) : modelTypicalMs
+        const refreshed = refreshEstimate(modelPhase || {}, elapsedMs, modelTypicalMs)
+        const estimatedTotalMs = refreshed.totalMs
+        const reestimated = refreshed.reestimated
         stage = {
           type: 'model',
           label: active
