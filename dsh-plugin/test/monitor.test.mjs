@@ -80,7 +80,11 @@ test('session monitor tracks turn, tools, todos, errors and ETA automatically', 
   assert.equal(state.currentSession.todo.completed, 0)
   assert.equal(state.currentSession.todo.current.content, '实现下载器')
   assert.equal(state.currentSession.todo.current.elapsedMs, 2000)
-  assert.equal(state.currentSession.todo.etaSeconds, null)
+  // No completed todo yet: fall back to completed tool durations (median ~1s)
+  // and mark the result as a coarse estimate instead of hiding it.
+  assert.equal(state.currentSession.todo.etaSeconds, 2)
+  assert.equal(state.currentSession.todo.etaBasis, 'tool-history')
+  assert.equal(state.currentSession.todo.etaIsCoarse, true)
 
   monitor.onSessionEvent(session, event('todo/write', 9000, {
     todos: [
@@ -122,6 +126,168 @@ test('session monitor tracks turn, tools, todos, errors and ETA automatically', 
   }
   const errorEvent = state.events.find((ev) => ev.type === 'tool/error')
   assert.match(errorEvent.text, /file not found/)
+})
+
+test('todo ETA falls back to tool history and ignores a long first task once quick tasks complete', () => {
+  let now = 1000
+  const monitor = new SessionMonitor({ now: () => now })
+  const session = makeSession('s-eta', 'C:/work/eta')
+
+  monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
+  monitor.onSessionEvent(session, event('todo/write', 2000, {
+    todos: [
+      { content: '准备工作', status: 'in_progress' },
+      { content: '检查接口', status: 'pending' },
+      { content: '更新文档', status: 'pending' },
+    ],
+  }))
+
+  now = 3000
+  let state = monitor.publicState()
+  // No duration exists yet: 30s per item is shown as a clearly-marked coarse estimate.
+  assert.equal(state.currentSession.todo.etaBasis, 'default')
+  assert.equal(state.currentSession.todo.etaIsCoarse, true)
+  assert.equal(state.currentSession.todo.etaSeconds, 89)
+  assert.equal(state.currentSession.todo.typicalSeconds, 30)
+  assert.equal(state.currentSession.todo.items[0].estimateSeconds, 30)
+  assert.equal(state.currentSession.todo.items[1].estimateSeconds, 30)
+
+  // First task takes 100s.
+  now = 102000
+  monitor.onSessionEvent(session, event('todo/write', 102000, {
+    todos: [
+      { content: '准备工作', status: 'completed' },
+      { content: '检查接口', status: 'in_progress' },
+      { content: '更新文档', status: 'pending' },
+    ],
+  }))
+  state = monitor.publicState()
+  assert.equal(state.currentSession.todo.etaBasis, 'todo-history')
+  assert.equal(state.currentSession.todo.etaIsCoarse, true)
+  assert.equal(state.currentSession.todo.etaSeconds, 200)
+  assert.equal(state.currentSession.todo.items[0].durationMs, 100000)
+
+  // The second task is quick (2s); the 100s first task should no longer dominate.
+  now = 104000
+  monitor.onSessionEvent(session, event('todo/write', 104000, {
+    todos: [
+      { content: '准备工作', status: 'completed' },
+      { content: '检查接口', status: 'completed' },
+      { content: '更新文档', status: 'in_progress' },
+    ],
+  }))
+  state = monitor.publicState()
+  assert.equal(state.currentSession.todo.etaBasis, 'todo-history')
+  assert.equal(state.currentSession.todo.etaSeconds, 2)
+  assert.equal(state.currentSession.todo.typicalSeconds, 2)
+  assert.equal(state.currentSession.todo.etaIsCoarse, true)
+  assert.equal(state.currentSession.todo.items[1].durationMs, 2000)
+  assert.equal(state.currentSession.todo.items[2].estimateSeconds, 2)
+})
+
+test('long todo detection uses elapsed time and tool count, and clears after re-splitting', () => {
+  let now = 1000
+  const monitor = new SessionMonitor({
+    now: () => now,
+    todoSplitThresholdMs: 5000,
+    todoSplitToolThreshold: 2,
+  })
+  const session = makeSession('s-split', 'C:/work/split')
+
+  monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
+  monitor.onSessionEvent(session, event('todo/write', 1000, {
+    todos: [
+      { content: '实现大任务', status: 'in_progress' },
+      { content: '收尾', status: 'pending' },
+    ],
+  }))
+  now = 2000
+  assert.equal(monitor.todoSplitAdvice('s-split'), null)
+
+  monitor.onSessionEvent(session, event('tool/call', 2000, {
+    turn: 1, step: 1, callId: 'k1', name: 'read', arguments: '{"file_path":"C:/work/split/a.js"}',
+  }))
+  monitor.onSessionEvent(session, event('tool/call', 2100, {
+    turn: 1, step: 2, callId: 'k2', name: 'edit', arguments: '{"file_path":"C:/work/split/a.js"}',
+  }))
+  now = 2200
+  let state = monitor.publicState()
+  assert.equal(state.currentSession.todo.current.toolCount, 2)
+  assert.equal(state.currentSession.todo.longRunning, true)
+  const byTools = monitor.todoSplitAdvice('s-split')
+  assert.equal(byTools.reason, 'tools')
+  assert.equal(byTools.toolCount, 2)
+
+  // Re-splitting replaces the single long item with smaller items; the hint clears.
+  monitor.onSessionEvent(session, event('todo/write', 2200, {
+    todos: [
+      { content: '实现大任务：读取代码', status: 'in_progress' },
+      { content: '实现大任务：修改代码', status: 'pending' },
+      { content: '实现大任务：测试', status: 'pending' },
+    ],
+  }))
+  now = 2300
+  assert.equal(monitor.todoSplitAdvice('s-split'), null)
+  state = monitor.publicState()
+  assert.equal(state.currentSession.todo.total, 3)
+  assert.equal(state.currentSession.todo.current.content, '实现大任务：读取代码')
+  assert.equal(state.currentSession.todo.current.toolCount, 0)
+  assert.equal(state.currentSession.todo.longRunning, false)
+
+  // Elapsed time alone can trigger the same split advice.
+  now = 8000
+  assert.equal(monitor.todoSplitAdvice('s-split').reason, 'time')
+})
+
+test('model stream tracks stage elapsed, chunks, chars and switches to the tool stage', () => {
+  let now = 1000
+  const monitor = new SessionMonitor({ now: () => now })
+  const session = makeSession('s-model', 'C:/work/model')
+
+  monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
+  monitor.onSessionEvent(session, event('step/start', 1100, { turn: 1, step: 1 }))
+  now = 2000
+  let state = monitor.publicState()
+  assert.equal(state.currentSession.stage.type, 'model')
+  assert.equal(state.currentSession.stage.label, '模型处理中')
+  assert.equal(state.currentSession.stage.elapsedMs, 900)
+  assert.equal(state.currentSession.stage.typicalMs, 20000)
+  assert.equal(state.currentSession.stage.coarse, true)
+  assert.equal(state.currentSession.stage.chunkCount, 0)
+  assert.equal(state.currentSession.stage.etaSeconds, 19)
+
+  monitor.onAssistantStream({ agent: { session }, frame: { type: 'start', attemptId: 's-model:1', turn: 1, step: 1 } })
+  now = 2500
+  monitor.onAssistantStream({
+    agent: { session },
+    frame: { type: 'chunk', attemptId: 's-model:1', time: 2500, chunk: { type: 'text-delta', text: 'hello' } },
+  })
+  now = 3000
+  state = monitor.publicState()
+  assert.equal(state.currentSession.stage.label, '模型输出中')
+  assert.equal(state.currentSession.stage.elapsedMs, 1900)
+  assert.equal(state.currentSession.stage.chunkCount, 1)
+  assert.equal(state.currentSession.stage.chars, 5)
+  assert.equal(state.currentSession.model.active, true)
+
+  now = 4000
+  monitor.onAssistantStream({ agent: { session }, frame: { type: 'end', attemptId: 's-model:1' } })
+  state = monitor.publicState()
+  assert.equal(state.currentSession.stage.label, '模型输出完成')
+  assert.equal(state.currentSession.model.active, false)
+  assert.equal(state.currentSession.model.typicalMs, 2900)
+  assert.equal(state.currentSession.model.coarse, true)
+
+  monitor.onSessionEvent(session, event('assistant/message', 4100, { turn: 1, step: 1 }))
+  monitor.onSessionEvent(session, event('tool/call', 4200, {
+    turn: 1, step: 1, callId: 't1', name: 'read', arguments: '{"file_path":"C:/work/model/a.js"}',
+  }))
+  now = 5200
+  state = monitor.publicState()
+  assert.equal(state.currentSession.stage.type, 'tool')
+  assert.equal(state.currentSession.stage.elapsedMs, 1000)
+  assert.equal(state.currentSession.stage.typicalMs, 30000)
+  assert.equal(state.currentSession.stage.coarse, true)
 })
 
 test('session monitor detects generic tool failures, retries, stalls and recovery', () => {

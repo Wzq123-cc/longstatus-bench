@@ -1,7 +1,7 @@
 {
   "name": "dsh-longstatus-monitor",
-  "version": "0.9.1",
-  "description": "DSH 自动任务监视插件：安装即自动显示每个会话的真实 todo x/y、当前工具和失败/停滞/重试告警，不编造进度；可选强制先写 todo 门禁与下载增强。Automatic task monitor for DeepSeek Harness; no per-task instrumentation.",
+  "version": "0.10.0",
+  "description": "DSH 自动任务监视插件：安装即自动显示每个会话的真实 todo x/y、当前工具和失败/停滞告警，不编造进度；长任务会提示并在强制模式下要求重拆，剩余时间给出粗估；可选强制 todo 门禁与下载增强。",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
@@ -38,6 +38,8 @@
     "longstatus",
     "task-progress",
     "task-monitor",
+    "long-task",
+    "subtask",
     "todo",
     "eta",
     "progress",

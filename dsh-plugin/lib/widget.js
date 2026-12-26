@@ -28,20 +28,22 @@
     ".dsh-ls-count-label { font-size: 11px; color: #6b7280; }",
     ".dsh-ls-current { font-size: 12px; line-height: 1.45; color: #111827; min-height: 18px; overflow-wrap: anywhere; }",
     ".dsh-ls-action { font-size: 11.5px; line-height: 1.45; color: #6b7280; min-height: 16px; overflow-wrap: anywhere; }",
+    ".dsh-ls-hint { display: none; font-size: 11px; line-height: 1.45; padding: 6px 8px; border-radius: 7px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }",
     ".dsh-ls-alert-line { display: none; font-size: 11.5px; line-height: 1.45; padding: 6px 8px; border-radius: 7px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }",
     ".dsh-ls-alert-line.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }",
     ".dsh-ls-alert-line.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
     ".dsh-ls-bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; position: relative; }",
     ".dsh-ls-bar > i { display: block; height: 100%; width: 0; background: #111827; border-radius: inherit; transition: width .2s linear; }",
-    ".dsh-ls-bar.indeterminate > i { width: 35% !important; animation: dsh-ls-indeterminate 1.4s ease-in-out infinite; }",
-    "@keyframes dsh-ls-indeterminate { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }",
+    ".dsh-ls-stagebar { display: none; height: 4px; border-radius: 999px; background: #fef3c7; overflow: hidden; }",
+    ".dsh-ls-stagebar > i { display: block; height: 100%; width: 0; background: #d97706; border-radius: inherit; transition: width .2s linear; }",
     ".dsh-ls-meta { font-size: 11px; line-height: 1.45; color: #6b7280; overflow-wrap: anywhere; }",
     ".dsh-ls-force-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 1px; padding-top: 7px; border-top: 1px solid #f1f5f9; font-size: 11px; color: #374151; }",
     ".dsh-ls-force-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".dsh-ls-toggle-on { background: #111827 !important; color: #ffffff !important; border-color: #111827 !important; }",
     ".dsh-ls-mini { display: flex; flex-direction: column; gap: 5px; }",
     ".dsh-ls-mini-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 7px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 7px; font-size: 11px; }",
-    ".dsh-ls-mini-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".dsh-ls-mini-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".dsh-ls-mini-time { flex: 0 0 auto; font-size: 10px; color: #6b7280; white-space: nowrap; }",
     ".dsh-ls-badge { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }",
     ".dsh-ls-badge.tone-info { color: #1f2937; background: #f3f4f6; border-color: #d1d5db; }",
     ".dsh-ls-badge.tone-warn { color: #92400e; background: #fffbeb; border-color: #fde68a; }",
@@ -63,7 +65,8 @@
     ".dsh-ls-goal { font-size: 11px; line-height: 1.45; color: #374151; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 7px; padding: 5px 7px; overflow-wrap: anywhere; }",
     ".dsh-ls-todos { display: flex; flex-direction: column; gap: 4px; }",
     ".dsh-ls-todo { display: flex; align-items: flex-start; gap: 7px; font-size: 11.5px; line-height: 1.45; color: #111827; }",
-    ".dsh-ls-todo-text { overflow-wrap: anywhere; }",
+    ".dsh-ls-todo-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }",
+    ".dsh-ls-todo-time { flex: 0 0 auto; padding-top: 1px; font-size: 10.5px; color: #6b7280; white-space: nowrap; }",
     ".dsh-ls-job { border: 1px solid #e5e7eb; border-radius: 11px; padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; }",
     ".dsh-ls-job-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }",
     ".dsh-ls-job-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 650; overflow-wrap: anywhere; }",
@@ -124,6 +127,79 @@
   function fmtEta(seconds) {
     if (seconds === null || seconds === undefined) return "—";
     return fmtDuration(Number(seconds) * 1000);
+  }
+
+  function fmtEstimate(seconds) {
+    if (seconds === null || seconds === undefined) return "";
+    var n = Math.max(1, Math.round(Number(seconds)));
+    if (n < 60) return n + "s";
+    return fmtEta(n);
+  }
+
+  function etaLabel(plan) {
+    if (!plan) return "";
+    if (plan.etaSeconds === null || plan.etaSeconds === undefined) return "预计剩余 —";
+    return (plan.etaIsCoarse ? "粗估剩余 " : "预计剩余 ") + fmtEta(plan.etaSeconds);
+  }
+
+  function itemTimeText(item) {
+    if (!item) return "";
+    if (item.status === "completed") {
+      return item.durationMs !== null && item.durationMs !== undefined ? "用时 " + fmtDuration(item.durationMs) : "";
+    }
+    if (item.status === "in_progress") {
+      if (item.elapsedMs === null || item.elapsedMs === undefined) return "";
+      return "已用 " + fmtDuration(item.elapsedMs) +
+        (item.estimateSeconds !== null && item.estimateSeconds !== undefined ? " · 估 " + fmtEstimate(item.estimateSeconds) : "");
+    }
+    if (item.status === "pending") {
+      return item.estimateSeconds !== null && item.estimateSeconds !== undefined ? "约 " + fmtEstimate(item.estimateSeconds) : "";
+    }
+    return "";
+  }
+
+  function miniTimeText(item) {
+    if (!item) return "";
+    if (item.status === "completed") {
+      return item.durationMs !== null && item.durationMs !== undefined ? "用时 " + fmtDuration(item.durationMs) : "";
+    }
+    if (item.status === "in_progress") {
+      return item.elapsedMs !== null && item.elapsedMs !== undefined ? "已用 " + fmtTimer(item.elapsedMs) : "";
+    }
+    if (item.status === "pending") {
+      return item.estimateSeconds !== null && item.estimateSeconds !== undefined ? "~" + fmtEstimate(item.estimateSeconds) : "";
+    }
+    return "";
+  }
+
+  function fmtChars(n) {
+    var value = Math.max(0, Number(n) || 0);
+    if (value >= 1000) return (value / 1000).toFixed(1) + "k";
+    return String(Math.round(value));
+  }
+
+  function stageText(stage) {
+    if (!stage) return "";
+    var text;
+    if (stage.type === "tool") {
+      text = "正在执行：" + (stage.action || "工具") + " · 已用 " + fmtDuration(stage.elapsedMs);
+    } else {
+      text = (stage.label || "模型处理中") + " · 已用 " + fmtDuration(stage.elapsedMs);
+      if (stage.chunkCount > 0) {
+        text += " · 已收到 " + fmtChars(stage.chars) + " 字（" + stage.chunkCount + " 段）";
+      } else {
+        text += " · 等待输出";
+      }
+    }
+    if (stage.typicalMs !== null && stage.typicalMs !== undefined) {
+      if (stage.over) {
+        text += " · 已超过阶段粗估 " + fmtDuration(stage.typicalMs);
+      } else {
+        text += " · 阶段粗估还需 " + fmtEta(stage.etaSeconds) +
+          (stage.coarse ? "（粗估）" : "");
+      }
+    }
+    return text;
   }
 
   function pct(progress) {
@@ -199,16 +275,20 @@
     countRow.appendChild(countLabel);
     var currentLine = mk("div", "dsh-ls-current", "暂无活动中的会话");
     var actionLine = mk("div", "dsh-ls-action", "");
+    var stageBar = mk("div", "dsh-ls-stagebar");
+    var stageBarFill = mk("i");
+    stageBar.appendChild(stageBarFill);
+    var longHint = mk("div", "dsh-ls-hint", "");
     var alertLine = mk("div", "dsh-ls-alert-line", "");
     var cardBar = mk("div", "dsh-ls-bar");
     var cardBarFill = mk("i");
     cardBar.appendChild(cardBarFill);
     var metaLine = mk("div", "dsh-ls-meta", "自动跟踪当前会话的 turn / tool / todo 事件");
     var forceRow = mk("div", "dsh-ls-force-row");
-    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制先写 todo 计划（未写时拦截工具）"));
+    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制 todo 计划（未写/超长时拦截）"));
     var forceBtn = mk("button", "dsh-ls-btn", "关");
     forceBtn.type = "button";
-    forceBtn.title = "开启后：没有 todo 计划时，非 todo_write 工具调用会被拒绝；简单问题可关闭";
+    forceBtn.title = "开启后：没有 todo 计划时拒绝非 todo_write 工具；当前子任务运行超过约 90 秒或 3 个工具调用时，也会要求先拆分再继续。简单问题可关闭";
     forceRow.appendChild(forceBtn);
     var mini = mk("div", "dsh-ls-mini");
 
@@ -216,6 +296,8 @@
     cardBody.appendChild(countRow);
     cardBody.appendChild(currentLine);
     cardBody.appendChild(actionLine);
+    cardBody.appendChild(stageBar);
+    cardBody.appendChild(longHint);
     cardBody.appendChild(alertLine);
     cardBody.appendChild(cardBar);
     cardBody.appendChild(metaLine);
@@ -241,7 +323,7 @@
     mTitleWrap.appendChild(mk("div", "dsh-ls-modal-sub", "自动监听所有 DSH 会话 · 无需调用工具 · 页面刷新不影响监听"));
     var mForce = mk("button", "dsh-ls-btn", "强制 todo：关");
     mForce.type = "button";
-    mForce.title = "强制先写 todo 计划开关";
+    mForce.title = "强制 todo 计划开关（未写或超长未拆时拦截）";
     var mClose = mk("button", "dsh-ls-btn dsh-ls-btn-icon", "×");
     mClose.type = "button";
     mClose.title = "关闭";
@@ -343,6 +425,8 @@
         items.forEach(function (item) {
           var row = mk("div", "dsh-ls-mini-row");
           row.appendChild(mk("span", "dsh-ls-mini-name", item.content));
+          var extra = miniTimeText(item);
+          if (extra) row.appendChild(mk("span", "dsh-ls-mini-time", extra));
           var badge = todoBadge(item.status);
           row.appendChild(mk("span", "dsh-ls-badge tone-" + badge.tone, badge.label));
           mini.appendChild(row);
@@ -429,7 +513,10 @@
         currentLine.textContent = "暂无活动中的会话";
         actionLine.textContent = "";
       } else if (plan && plan.current) {
-        currentLine.textContent = "当前子任务：" + plan.current.content;
+        currentLine.textContent = "当前子任务：" + plan.current.content +
+          (plan.current.elapsedMs !== null && plan.current.elapsedMs !== undefined
+            ? " · 已用 " + fmtDuration(plan.current.elapsedMs)
+            : "");
         if (current.status === "running") {
           actionLine.textContent = current.currentTool
             ? "正在执行：" + current.currentTool.action + " · 已用 " + fmtDuration(current.currentTool.elapsedMs)
@@ -450,6 +537,29 @@
         actionLine.textContent = "";
       }
 
+      var currentStage = current && current.status === "running" ? current.stage : null;
+      if (currentStage) {
+        actionLine.textContent = stageText(currentStage);
+        stageBar.style.display = "block";
+        var stagePct = Math.max(0, Math.min(1, Number(currentStage.progress) || 0));
+        stageBarFill.style.width = (stagePct * 100).toFixed(1) + "%";
+        stageBarFill.style.background = currentStage.over ? "#dc2626" : "#d97706";
+      } else {
+        stageBar.style.display = "none";
+        stageBarFill.style.width = "0%";
+      }
+
+      if (current && plan && plan.longRunning) {
+        longHint.style.display = "block";
+        longHint.textContent =
+          "长任务进行中：已运行 " + fmtDuration(plan.current && plan.current.elapsedMs) +
+          "，建议用 todo_write 拆成更小的子任务" +
+          (forceOn ? "（强制模式会在下一次非 todo_write 工具调用前要求重拆）" : "");
+      } else {
+        longHint.style.display = "none";
+        longHint.textContent = "";
+      }
+
       var latestAlert = alerts.length ? alerts[alerts.length - 1] : null;
       if (latestAlert && Date.now() - Number(latestAlert.t || 0) <= 60000) {
         alertLine.style.display = "block";
@@ -463,15 +573,15 @@
         alertLine.textContent = "";
       }
 
-      cardBar.classList.remove("indeterminate");
-      if (current && plan) {
+      if (current && plan && plan.completed > 0) {
+        cardBar.style.display = "";
         cardBarFill.style.width = ((Number(plan.percent) || 0) * 100).toFixed(1) + "%";
         cardBarFill.style.background = plan.completed >= plan.total ? "#16a34a" : "#111827";
-      } else if (current && current.status === "running") {
-        cardBar.classList.add("indeterminate");
-        cardBarFill.style.width = "";
-        cardBarFill.style.background = "#111827";
       } else {
+        // No measurable todo progress: keep the bar hidden instead of animating
+        // a decorative indeterminate bar. The stage bar above still shows real
+        // model/tool elapsed activity.
+        cardBar.style.display = "none";
         cardBarFill.style.width = "0%";
         cardBarFill.style.background = "#111827";
       }
@@ -484,7 +594,7 @@
           parts.push("本轮用时 " + fmtDuration(current.turnElapsedMs));
         }
         if (plan) {
-          parts.push("预计剩余 " + fmtEta(plan.etaSeconds));
+          parts.push(etaLabel(plan));
         } else {
           parts.push("暂无 todo 计划（等待 agent 用 todo_write 制定）");
         }
@@ -502,6 +612,8 @@
         var badge = todoBadge(item.status);
         row.appendChild(mk("span", "dsh-ls-badge tone-" + badge.tone, badge.label));
         row.appendChild(mk("span", "dsh-ls-todo-text", item.content));
+        var itemTime = itemTimeText(item);
+        if (itemTime) row.appendChild(mk("span", "dsh-ls-todo-time", itemTime));
         wrap.appendChild(row);
       });
       return wrap;
@@ -524,14 +636,13 @@
       var plan = todo.total > 0 ? todo : null;
       var bar = mk("div", "dsh-ls-bar");
       var fill = mk("i");
-      if (plan) {
+      if (plan && plan.completed > 0) {
         fill.style.width = ((Number(plan.percent) || 0) * 100).toFixed(1) + "%";
         fill.style.background = plan.completed >= plan.total ? "#16a34a" : "#111827";
-      } else if (session.status === "running") {
-        bar.classList.add("indeterminate");
-        fill.style.background = "#111827";
       } else {
-        fill.style.width = "0%";
+        // At 0/y there is no visible todo progress to draw; the stage bar
+        // carries the real elapsed activity instead of an empty bar.
+        bar.style.display = "none";
       }
       bar.appendChild(fill);
       wrap.appendChild(bar);
@@ -543,7 +654,7 @@
       }
       if (plan) {
         parts.push("子任务 " + plan.completed + "/" + plan.total);
-        parts.push("预计剩余 " + fmtEta(plan.etaSeconds));
+        parts.push(etaLabel(plan));
       } else {
         parts.push("暂无 todo 计划");
       }
@@ -551,13 +662,34 @@
       meta.textContent = parts.join(" · ");
       wrap.appendChild(meta);
 
-      if (session.status === "running") {
+      if (session.status === "running" && session.stage) {
+        wrap.appendChild(mk("div", "dsh-ls-action", stageText(session.stage)));
+        var stageBar = mk("div", "dsh-ls-stagebar");
+        var stageFill = mk("i");
+        var stagePct = Math.max(0, Math.min(1, Number(session.stage.progress) || 0));
+        stageFill.style.width = (stagePct * 100).toFixed(1) + "%";
+        stageFill.style.background = session.stage.over ? "#dc2626" : "#d97706";
+        stageBar.appendChild(stageFill);
+        stageBar.style.display = "block";
+        wrap.appendChild(stageBar);
+      } else if (session.status === "running") {
         var action = session.currentTool
           ? "正在执行：" + session.currentTool.action + " · 已用 " + fmtDuration(session.currentTool.elapsedMs)
           : "模型处理中…";
         wrap.appendChild(mk("div", "dsh-ls-action", action));
       } else if (todo.total > 0 && todo.completed < todo.total) {
         wrap.appendChild(mk("div", "dsh-ls-action", "本轮已结束，计划尚未全部完成"));
+      }
+
+      if (plan && plan.longRunning) {
+        var longHint = mk(
+          "div",
+          "dsh-ls-hint",
+          "长任务进行中：当前子任务已用 " + fmtDuration(plan.current && plan.current.elapsedMs) +
+            "，建议在 todo_write 中拆成更小的子任务。",
+        );
+        longHint.style.display = "block";
+        wrap.appendChild(longHint);
       }
 
       if (plan) {

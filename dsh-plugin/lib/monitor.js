@@ -7,6 +7,17 @@ import path from 'node:path'
 
 const MAX_GLOBAL_EVENTS = 400
 const MAX_SESSION_TOOLS = 200
+const DEFAULT_TODO_ESTIMATE_MS = 30000
+const DEFAULT_MODEL_ESTIMATE_MS = 20000
+const DEFAULT_TODO_SPLIT_MS = 90000
+const DEFAULT_TODO_SPLIT_TOOLS = 3
+
+function median(values) {
+  const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b)
+  if (!sorted.length) return null
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+}
 
 function nowMs() {
   return Date.now()
@@ -147,8 +158,22 @@ function createSessionState(id, cwd = '') {
     failedCalls: new Map(), // tool signature -> { count, at, error }
     lastAlert: null,
     todos: [],
-    todoMeta: new Map(), // content -> { startedAt, completedAt }
+    todoMeta: new Map(), // content -> { startedAt, completedAt, durationMs, toolCount }
     todoDurations: [],
+    modelPhase: {
+      active: false,
+      attemptId: null,
+      startedAt: null,
+      firstChunkAt: null,
+      lastChunkAt: null,
+      chunkCount: 0,
+      textChars: 0,
+      reasoningChars: 0,
+      toolCallChars: 0,
+      lastDurationMs: null,
+      lastFirstChunkMs: null,
+    },
+    modelDurations: [],
   }
 }
 
@@ -161,6 +186,13 @@ export class SessionMonitor {
     this.sequence = 0
     this.alertSequence = 0
     this.toolStallThresholdMs = Math.max(100, Number(options.toolStallThresholdMs) || 15000)
+    this.todoSplitThresholdMs = Math.max(1, Number(options.todoSplitThresholdMs) || DEFAULT_TODO_SPLIT_MS)
+    this.todoSplitToolThreshold = Math.max(
+      1,
+      Math.floor(Number(options.todoSplitToolThreshold) || DEFAULT_TODO_SPLIT_TOOLS),
+    )
+    this.defaultTodoEstimateMs = Math.max(1000, Number(options.defaultTodoEstimateMs) || DEFAULT_TODO_ESTIMATE_MS)
+    this.defaultModelEstimateMs = Math.max(1000, Number(options.defaultModelEstimateMs) || DEFAULT_MODEL_ESTIMATE_MS)
     this._timer = null
   }
 
@@ -176,6 +208,11 @@ export class SessionMonitor {
         disposers.push(ctx.on('session/disposed', (session) => this.onSessionDisposed(session)))
       } catch (err) {
         console.error('[longstatus-monitor] session/disposed listener failed:', err)
+      }
+      try {
+        disposers.push(ctx.on('agent/assistant-stream', (payload) => this.onAssistantStream(payload)))
+      } catch (err) {
+        console.error('[longstatus-monitor] agent/assistant-stream listener failed:', err)
       }
     }
     this._seedFromLiveSessions(ctx)
@@ -199,6 +236,102 @@ export class SessionMonitor {
       this.events = []
       this.alerts = []
     }
+  }
+
+  _resetModelPhase(state) {
+    const previous = state.modelPhase || {}
+    state.modelPhase = {
+      active: false,
+      attemptId: null,
+      startedAt: null,
+      firstChunkAt: null,
+      lastChunkAt: null,
+      chunkCount: 0,
+      textChars: 0,
+      reasoningChars: 0,
+      toolCallChars: 0,
+      lastDurationMs: previous.lastDurationMs ?? null,
+      lastFirstChunkMs: previous.lastFirstChunkMs ?? null,
+    }
+  }
+
+  _startModelPhase(state, at, attemptId = null) {
+    const phase = state.modelPhase
+    if (!phase || !phase.active) {
+      this._resetModelPhase(state)
+      Object.assign(state.modelPhase, { active: true, attemptId, startedAt: at })
+      return
+    }
+    if (attemptId && phase.attemptId === null) {
+      phase.attemptId = attemptId
+      return
+    }
+    if (attemptId && phase.attemptId === attemptId) return
+    if (!attemptId && phase.attemptId === null) return
+    this._finishModelPhase(state, at)
+    this._resetModelPhase(state)
+    Object.assign(state.modelPhase, { active: true, attemptId, startedAt: at })
+  }
+
+  _finishModelPhase(state, at) {
+    const phase = state.modelPhase
+    if (!phase || !phase.active) return
+    const duration = Math.max(0, at - phase.startedAt)
+    phase.active = false
+    phase.lastDurationMs = duration
+    phase.lastFirstChunkMs = phase.firstChunkAt ? Math.max(0, phase.firstChunkAt - phase.startedAt) : null
+    state.modelDurations.push(duration)
+    if (state.modelDurations.length > 20) state.modelDurations.splice(0, state.modelDurations.length - 20)
+  }
+
+  onAssistantStream(payload) {
+    if (!payload || typeof payload !== 'object') return
+    const frame = payload.frame
+    if (!frame || typeof frame !== 'object') return
+    const agent = payload.agent
+    const session = agent && typeof agent === 'object' ? agent.session : null
+    const attemptId = typeof frame.attemptId === 'string' ? frame.attemptId : null
+    let id = sessionIdOf(session)
+    if (!id && attemptId) {
+      const split = attemptId.lastIndexOf(':')
+      if (split > 0) id = attemptId.slice(0, split)
+    }
+    if (!id) return
+    const state = this._ensureSession(id, session || null)
+    const at = this.now()
+    if (state.status !== 'running') {
+      state.status = 'running'
+      if (state.turnStartedAt == null) state.turnStartedAt = at
+    }
+    state.lastEventAt = Math.max(state.lastEventAt, at)
+    if (typeof frame.turn === 'number') state.turn = frame.turn
+    if (typeof frame.step === 'number') state.step = frame.step
+    if (frame.type === 'start') {
+      this._startModelPhase(state, at, attemptId)
+      return
+    }
+    if (frame.type === 'chunk') {
+      if (!state.modelPhase.active) this._startModelPhase(state, at, attemptId)
+      else if (attemptId && !state.modelPhase.attemptId) state.modelPhase.attemptId = attemptId
+      else if (attemptId && state.modelPhase.attemptId !== attemptId) this._startModelPhase(state, at, attemptId)
+      const chunk = frame.chunk && typeof frame.chunk === 'object' ? frame.chunk : {}
+      const chunkAt = Number.isFinite(frame.time) ? frame.time : at
+      const phase = state.modelPhase
+      phase.chunkCount += 1
+      if (phase.firstChunkAt == null) phase.firstChunkAt = chunkAt
+      phase.lastChunkAt = chunkAt
+      if (chunk.type === 'tool-call-delta') {
+        phase.toolCallChars += String(chunk.argumentsDelta || '').length + String(chunk.name || '').length
+      } else if (chunk.type === 'text-delta') {
+        phase.textChars += String(chunk.text || '').length
+      } else if (chunk.type === 'reasoning-delta') {
+        phase.reasoningChars += String(chunk.text || '').length
+      } else if (typeof chunk.text === 'string') {
+        phase.textChars += chunk.text.length
+      }
+      return
+    }
+    if (frame.type === 'end') this._finishModelPhase(state, at)
   }
 
   _seedFromLiveSessions(ctx) {
@@ -348,21 +481,33 @@ export class SessionMonitor {
     const previous = new Map(state.todos.map((item) => [item.content, item]))
     const nextMeta = new Map()
     for (const item of todos) {
-      const meta = state.todoMeta.get(item.content) || { startedAt: null, completedAt: null }
+      const meta = state.todoMeta.get(item.content) || {
+        startedAt: null,
+        completedAt: null,
+        durationMs: null,
+        toolCount: 0,
+      }
       const old = previous.get(item.content)
       if (item.status === 'in_progress') {
-        if (!meta.startedAt || (old && old.status === 'pending')) meta.startedAt = at
+        if (!meta.startedAt || !old || old.status !== 'in_progress') {
+          meta.startedAt = at
+          meta.toolCount = 0
+        }
         meta.completedAt = null
+        meta.durationMs = null
       } else if (item.status === 'completed') {
         if (meta.startedAt && !meta.completedAt) {
           meta.completedAt = at
-          state.todoDurations.push(Math.max(0, at - meta.startedAt))
+          meta.durationMs = Math.max(0, at - meta.startedAt)
+          state.todoDurations.push(meta.durationMs)
         }
       } else {
         // pending
         if (old && old.status !== 'pending') {
           meta.startedAt = null
           meta.completedAt = null
+          meta.durationMs = null
+          meta.toolCount = 0
         }
       }
       nextMeta.set(item.content, meta)
@@ -392,10 +537,12 @@ export class SessionMonitor {
       state.todos = []
       state.todoMeta = new Map()
       state.todoDurations = []
+      this._resetModelPhase(state)
       this._pushEvent(state, 'turn/start', 'info', '开始新一轮任务', at)
       return
     }
     if (type === 'turn/end') {
+      this._finishModelPhase(state, at)
       state.status = 'idle'
       state.turnEndedAt = at
       for (const call of state.tools) {
@@ -422,6 +569,7 @@ export class SessionMonitor {
       if (state.turnStartedAt == null) state.turnStartedAt = at
       state.step = data.step ?? state.step
       state.stepStartedAt = at
+      this._startModelPhase(state, at, null)
       return
     }
     if (type === 'step/end') {
@@ -431,6 +579,7 @@ export class SessionMonitor {
       if (state.status !== 'running') state.status = 'running'
       if (state.turn == null) state.turn = data.turn ?? null
       if (state.turnStartedAt == null) state.turnStartedAt = at
+      this._finishModelPhase(state, at)
       state.lastAssistantAt = at
       return
     }
@@ -438,6 +587,8 @@ export class SessionMonitor {
       if (state.status !== 'running') state.status = 'running'
       if (state.turn == null) state.turn = data.turn ?? null
       if (state.turnStartedAt == null) state.turnStartedAt = at
+      this._finishModelPhase(state, at)
+      state.stepStartedAt = null
       state.step = data.step ?? state.step
       const name = String(data.name || 'tool')
       const action = describeToolCall(name, data.arguments)
@@ -464,6 +615,11 @@ export class SessionMonitor {
       if (state.tools.length > MAX_SESSION_TOOLS) state.tools.shift()
       state.turnTools.total += 1
       state.turnTools.running += 1
+      if (name !== 'todo_write') {
+        const activeTodo = state.todos.find((item) => item.status === 'in_progress')
+        const activeMeta = activeTodo ? state.todoMeta.get(activeTodo.content) : null
+        if (activeMeta) activeMeta.toolCount = (activeMeta.toolCount || 0) + 1
+      }
       this._pushEvent(state, 'tool/call', 'info', action, at)
       if (attempt > 1) {
         const retryText = `正在重试：${action}（第 ${attempt} 次）`
@@ -549,29 +705,115 @@ export class SessionMonitor {
     }
   }
 
-  _todoEtaSeconds(state, items, now) {
-    if (!items.length) return null
-    const pending = items.filter((item) => item.status === 'pending').length
-    const active = items.filter((item) => item.status === 'in_progress')
-    if (!active.length && pending === 0) return 0
-    if (!state.todoDurations.length) return null
-    const average = state.todoDurations.reduce((sum, value) => sum + value, 0) / state.todoDurations.length
-    let remaining = pending * average
-    for (const item of active) {
-      const meta = state.todoMeta.get(item.content)
-      const elapsed = meta && meta.startedAt ? Math.max(0, now - meta.startedAt) : 0
-      remaining += Math.max(0, average - elapsed)
+  _todoBaselineMs(state) {
+    const durations = state.todoDurations.filter((value) => Number.isFinite(value) && value >= 0)
+    if (durations.length) {
+      let samples = durations.slice()
+      let outlierTrimmed = false
+      if (samples.length >= 2) {
+        const rest = samples.slice(1)
+        const restMedian = median(rest)
+        // The first todo is often setup-heavy; once later quick tasks complete,
+        // stop letting that first long duration dominate every pending estimate.
+        if (restMedian !== null && restMedian > 0 && samples[0] > restMedian * 2) {
+          samples = rest
+          outlierTrimmed = true
+        }
+      }
+      const typical = median(samples)
+      return {
+        ms: Math.max(1000, typical === null ? 0 : typical),
+        basis: 'todo-history',
+        coarse: samples.length < 2,
+        outlierTrimmed,
+      }
     }
-    return Math.max(0, Math.round(remaining / 1000))
+    const toolDurations = state.tools
+      .map((call) => call.durationMs)
+      .filter((value) => Number.isFinite(value) && value >= 0)
+    if (toolDurations.length) {
+      const typical = median(toolDurations)
+      return {
+        ms: Math.max(1000, typical === null ? 0 : typical),
+        basis: 'tool-history',
+        coarse: true,
+        outlierTrimmed: false,
+      }
+    }
+    return {
+      ms: this.defaultTodoEstimateMs,
+      basis: 'default',
+      coarse: true,
+      outlierTrimmed: false,
+    }
+  }
+
+  _todoEstimate(state, items) {
+    const baseline = this._todoBaselineMs(state)
+    let pending = 0
+    let remainingMs = 0
+    for (const item of items) {
+      if (item.status === 'pending') {
+        pending += 1
+        remainingMs += baseline.ms
+      } else if (item.status === 'in_progress') {
+        const elapsed = Number.isFinite(item.elapsedMs) ? item.elapsedMs : 0
+        remainingMs += Math.max(0, baseline.ms - elapsed)
+      }
+    }
+    const hasOpenItems = pending > 0 || items.some((item) => item.status === 'in_progress')
+    return {
+      etaSeconds: hasOpenItems ? Math.max(0, Math.round(remainingMs / 1000)) : 0,
+      typicalSeconds: Math.max(1, Math.round(baseline.ms / 1000)),
+      etaBasis: baseline.basis,
+      etaIsCoarse: baseline.coarse && hasOpenItems,
+    }
+  }
+
+  todoSplitAdvice(sessionId) {
+    const state = this.sessions.get(sessionId)
+    if (!state) return null
+    const activeTodo = state.todos.find((item) => item.status === 'in_progress')
+    if (!activeTodo) return null
+    const meta = state.todoMeta.get(activeTodo.content)
+    if (!meta || !meta.startedAt) return null
+    const elapsedMs = Math.max(0, this.now() - meta.startedAt)
+    const toolCount = meta.toolCount || 0
+    const byTime = elapsedMs >= this.todoSplitThresholdMs
+    const byTools = toolCount >= this.todoSplitToolThreshold
+    if (!byTime && !byTools) return null
+    return {
+      content: activeTodo.content,
+      elapsedMs,
+      toolCount,
+      reason: byTime ? 'time' : 'tools',
+    }
   }
 
   _sessionSnapshot(state, now) {
+    const baseline = this._todoBaselineMs(state)
+    const typicalSeconds = Math.max(1, Math.round(baseline.ms / 1000))
     const items = state.todos.map((item) => {
       const meta = state.todoMeta.get(item.content)
+      const toolCount = meta ? meta.toolCount || 0 : 0
+      const elapsedMs =
+        item.status === 'in_progress' && meta && meta.startedAt ? Math.max(0, now - meta.startedAt) : null
+      const longRunning =
+        item.status === 'in_progress' &&
+        elapsedMs !== null &&
+        (elapsedMs >= this.todoSplitThresholdMs || toolCount >= this.todoSplitToolThreshold)
       return {
         content: item.content,
         status: item.status,
-        elapsedMs: item.status === 'in_progress' && meta && meta.startedAt ? Math.max(0, now - meta.startedAt) : null,
+        elapsedMs,
+        durationMs:
+          item.status === 'completed' && meta && meta.durationMs !== null && meta.durationMs !== undefined
+            ? meta.durationMs
+            : null,
+        estimateSeconds:
+          item.status === 'pending' || item.status === 'in_progress' ? typicalSeconds : null,
+        toolCount,
+        longRunning,
       }
     })
     const completed = items.filter((item) => item.status === 'completed').length
@@ -592,11 +834,93 @@ export class SessionMonitor {
       ? Math.max(0, (state.status === 'running' ? now : state.turnEndedAt || now) - state.turnStartedAt)
       : null
     const currentToolElapsedMs = currentTool ? Math.max(0, now - currentTool.startedAt) : null
-    const etaSeconds = this._todoEtaSeconds(state, items, now)
+    const modelDurations = state.modelDurations.filter((value) => Number.isFinite(value) && value >= 0)
+    const modelTypicalRaw = median(modelDurations)
+    const modelTypicalMs =
+      modelTypicalRaw !== null && modelTypicalRaw > 0 ? Math.max(1000, modelTypicalRaw) : this.defaultModelEstimateMs
+    const modelTypicalIsCoarse = modelDurations.length < 2
+    const modelPhase = state.modelPhase
+    let modelElapsedMs = null
+    if (state.status === 'running' && !currentTool) {
+      const start =
+        modelPhase && modelPhase.active && modelPhase.startedAt
+          ? modelPhase.startedAt
+          : state.stepStartedAt || state.lastEventAt || now
+      modelElapsedMs = Math.max(0, now - start)
+    }
+    let stage = null
+    if (state.status === 'running') {
+      if (currentTool) {
+        const sameTool = state.tools.filter(
+          (call) => call.name === currentTool.name && Number.isFinite(call.durationMs),
+        )
+        const allTools = state.tools.filter((call) => Number.isFinite(call.durationMs))
+        const samples = (sameTool.length ? sameTool : allTools).map((call) => call.durationMs)
+        const typicalRaw = median(samples)
+        const typicalMs =
+          typicalRaw !== null && typicalRaw > 0 ? Math.max(1000, typicalRaw) : this.defaultTodoEstimateMs
+        const elapsedMs = currentToolElapsedMs || 0
+        stage = {
+          type: 'tool',
+          label: '工具执行',
+          action: currentTool.action,
+          name: currentTool.name,
+          elapsedMs,
+          typicalMs,
+          coarse: samples.length < 2,
+          progress: Math.max(0, Math.min(1, elapsedMs / typicalMs)),
+          over: elapsedMs >= typicalMs,
+          etaSeconds: Math.max(0, Math.round((typicalMs - elapsedMs) / 1000)),
+        }
+      } else {
+        const active = Boolean(modelPhase && modelPhase.active)
+        const chunkCount = modelPhase ? modelPhase.chunkCount || 0 : 0
+        const chars = modelPhase
+          ? (modelPhase.textChars || 0) + (modelPhase.reasoningChars || 0) + (modelPhase.toolCallChars || 0)
+          : 0
+        const elapsedMs = modelElapsedMs || 0
+        stage = {
+          type: 'model',
+          label: active
+            ? chunkCount > 0
+              ? '模型输出中'
+              : '模型处理中'
+            : chunkCount > 0
+              ? '模型输出完成'
+              : '模型处理中',
+          active,
+          elapsedMs,
+          typicalMs: modelTypicalMs,
+          coarse: modelTypicalIsCoarse,
+          progress: Math.max(0, Math.min(1, elapsedMs / modelTypicalMs)),
+          over: elapsedMs >= modelTypicalMs,
+          etaSeconds: Math.max(0, Math.round((modelTypicalMs - elapsedMs) / 1000)),
+          chunkCount,
+          chars,
+          firstChunkMs:
+            modelPhase && modelPhase.firstChunkAt && modelPhase.startedAt
+              ? Math.max(0, modelPhase.firstChunkAt - modelPhase.startedAt)
+              : null,
+        }
+      }
+    }
+    const model = {
+      active: Boolean(modelPhase && modelPhase.active),
+      elapsedMs: modelElapsedMs,
+      chunkCount: modelPhase ? modelPhase.chunkCount || 0 : 0,
+      chars: modelPhase
+        ? (modelPhase.textChars || 0) + (modelPhase.reasoningChars || 0) + (modelPhase.toolCallChars || 0)
+        : 0,
+      typicalMs: modelTypicalMs,
+      coarse: modelTypicalIsCoarse,
+    }
+    const estimate = this._todoEstimate(state, items)
     const percent = total > 0 ? completed / total : null
     let currentAction = '空闲'
     if (state.status === 'running') {
-      currentAction = currentTool ? currentTool.action : '模型处理中…'
+      if (currentTool) currentAction = currentTool.action
+      else if (stage && stage.type === 'model') currentAction = stage.label + '…'
+      else currentAction = '模型处理中…'
     }
     return {
       id: state.id,
@@ -617,6 +941,8 @@ export class SessionMonitor {
       currentTool: currentTool
         ? { name: currentTool.name, action: currentTool.action, elapsedMs: currentToolElapsedMs }
         : null,
+      stage,
+      model,
       turnTools: { ...state.turnTools },
       todo: {
         total,
@@ -625,9 +951,21 @@ export class SessionMonitor {
         pending,
         percent,
         current: currentTodo
-          ? { content: currentTodo.content, elapsedMs: currentTodo.elapsedMs }
+          ? {
+              content: currentTodo.content,
+              elapsedMs: currentTodo.elapsedMs,
+              estimateSeconds: currentTodo.estimateSeconds,
+              toolCount: currentTodo.toolCount,
+              longRunning: currentTodo.longRunning,
+            }
           : null,
-        etaSeconds,
+        etaSeconds: estimate.etaSeconds,
+        etaBasis: estimate.etaBasis,
+        etaIsCoarse: estimate.etaIsCoarse,
+        typicalSeconds,
+        longRunning: Boolean(currentTodo && currentTodo.longRunning),
+        splitThresholdSeconds: Math.max(1, Math.round(this.todoSplitThresholdMs / 1000)),
+        splitToolThreshold: this.todoSplitToolThreshold,
         items,
       },
       progress: percent,
