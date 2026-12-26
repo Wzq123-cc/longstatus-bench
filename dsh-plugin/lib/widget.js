@@ -278,6 +278,10 @@
     // ----- compact card -----
     var card = mk("div", "dsh-ls-card");
     var head = mk("div", "dsh-ls-head");
+    head.style.position = "sticky";
+    head.style.top = "0";
+    head.style.zIndex = "3";
+    head.style.background = "#ffffff";
     head.appendChild(mk("span", "dsh-ls-title", "LongStatus 任务监视"));
     var headActions = mk("div", "dsh-ls-actions");
     var fullBtn = mk("button", "dsh-ls-btn", "全部任务");
@@ -422,6 +426,7 @@
     var POS_KEY = "dsh-longstatus-pill-pos-v1";
     var dragState = null;
     var suppressPillClick = false;
+    var cardAnchor = null;
     function clampRootPos(x, y) {
       var margin = 6;
       var w = pill.offsetWidth || 110;
@@ -449,18 +454,30 @@
         if (pos && typeof pos.x === "number" && typeof pos.y === "number") applyRootPos(pos.x, pos.y);
       } catch (_) {}
     }
-    function shiftRootIntoView() {
-      try {
-        var rootRect = root.getBoundingClientRect();
-        var cardRect = card.getBoundingClientRect();
-        var shiftX = 0;
-        var shiftY = 0;
-        if (cardRect.left < 6) shiftX = 6 - cardRect.left;
-        else if (cardRect.right > window.innerWidth - 6) shiftX = window.innerWidth - 6 - cardRect.right;
-        if (cardRect.top < 6) shiftY = 6 - cardRect.top;
-        else if (cardRect.bottom > window.innerHeight - 6) shiftY = window.innerHeight - 6 - cardRect.bottom;
-        if (shiftX || shiftY) applyRootPos(rootRect.left + shiftX, rootRect.top + shiftY);
-      } catch (_) {}
+    function positionCard(anchor) {
+      if (!anchor || card.style.display === "none") return;
+      var margin = 6;
+      var gap = 8;
+      card.style.position = "fixed";
+      card.style.right = "auto";
+      card.style.bottom = "auto";
+      card.style.maxWidth = "calc(100vw - 12px)";
+      card.style.maxHeight = Math.max(160, window.innerHeight - margin * 2) + "px";
+      card.style.overflowY = "auto";
+      var rect = card.getBoundingClientRect();
+      var width = rect.width || 366;
+      var height = rect.height || 300;
+      var left = anchor.right - width;
+      left = Math.max(margin, Math.min(window.innerWidth - width - margin, left));
+      var above = anchor.top - gap - margin;
+      var below = window.innerHeight - anchor.bottom - gap - margin;
+      var top;
+      if (height <= above) top = anchor.top - height - gap;
+      else if (height <= below) top = anchor.bottom + gap;
+      else top = margin;
+      top = Math.max(margin, Math.min(window.innerHeight - height - margin, top));
+      card.style.left = Math.round(left) + "px";
+      card.style.top = Math.round(top) + "px";
     }
     pill.title = "拖动可移动；点击打开 LongStatus 任务监视";
     pill.addEventListener("pointerdown", function (event) {
@@ -512,9 +529,10 @@
         suppressPillClick = false;
         return;
       }
+      cardAnchor = pill.getBoundingClientRect();
       card.style.display = "block";
       pill.style.display = "none";
-      shiftRootIntoView();
+      positionCard(cardAnchor);
       poll();
     });
     window.addEventListener("resize", function () {
@@ -522,10 +540,12 @@
         var rect = root.getBoundingClientRect();
         applyRootPos(rect.left, rect.top);
       }
+      if (card.style.display !== "none" && cardAnchor) positionCard(cardAnchor);
     });
     restoreRootPos();
     closeCardBtn.addEventListener("click", function () {
       card.style.display = "none";
+      cardAnchor = null;
       pill.style.display = "flex";
     });
     fullBtn.addEventListener("click", openModal);
@@ -1007,6 +1027,7 @@
         .then(function (data) {
           if (data && data.error) throw new Error(String(data.error));
           render(data || { sessions: [], events: [] });
+          if (card.style.display !== "none" && cardAnchor) positionCard(cardAnchor);
         })
         .catch(function () {
           pillDot.style.background = "#dc2626";

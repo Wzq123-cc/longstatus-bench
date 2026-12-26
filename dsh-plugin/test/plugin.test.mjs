@@ -167,6 +167,9 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.ok(widget.body.includes('已按实际耗时重估'))
     assert.ok(widget.body.includes('已重估剩余'))
     assert.ok(widget.body.includes('dsh-longstatus-pill-pos-v1'))
+    assert.ok(widget.body.includes('function positionCard'))
+    assert.ok(widget.body.includes('cardAnchor = pill.getBoundingClientRect()'))
+    assert.ok(widget.body.includes('card.style.maxHeight'))
 
     const stateRoute = mock.routes.find((route) => route.path === '/dsh-longstatus/state')
     const emptyState = JSON.parse((await callRoute(stateRoute)).body)
