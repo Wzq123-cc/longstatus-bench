@@ -149,7 +149,7 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.match(mock.prompts[0].text(), /todo_write/)
     assert.match(mock.prompts[0].text(), /非下载/)
     assert.match(mock.prompts[0].text(), /强制计划规则/)
-    assert.match(mock.prompts[0].text(), /长任务自拆/)
+    assert.match(mock.prompts[0].text(), /自然拆分/)
     assert.match(mock.prompts[0].text(), /长任务进展播报/)
     assert.match(mock.prompts[0].text(), /拆分/)
     assert.ok(mock.prompts[0].text().includes('主动'))
@@ -161,9 +161,12 @@ test('plugin registers tools, routes, system prompt and widget injection', async
     assert.ok(widget.body.includes('全部任务'))
     assert.ok(widget.body.includes('/dsh-longstatus/state'))
     assert.ok(widget.body.includes('粗估剩余'))
-    assert.ok(widget.body.includes('建议用 todo_write'))
+    assert.ok(widget.body.includes('建议在自然检查点用 todo_write'))
     assert.ok(widget.body.includes('等待输出'))
     assert.ok(widget.body.includes('阶段粗估还需'))
+    assert.ok(widget.body.includes('已按实际耗时重估'))
+    assert.ok(widget.body.includes('已重估剩余'))
+    assert.ok(widget.body.includes('dsh-longstatus-pill-pos-v1'))
 
     const stateRoute = mock.routes.find((route) => route.path === '/dsh-longstatus/state')
     const emptyState = JSON.parse((await callRoute(stateRoute)).body)
@@ -237,26 +240,13 @@ test('plugin registers tools, routes, system prompt and widget injection', async
       })
     }
     assert.equal(guard({ name: 'ops_bash', agent }), undefined)
-    // A subtask that has been active longer than the split threshold is blocked
-    // until the agent re-splits it with todo_write.
+    // Long-task splitting and narration are advisory only: they must never add
+    // an extra tool round-trip by rejecting the next tool call.
     for (const cb of mock.listeners['session/event'] || []) {
       cb(guardSession, {
         type: 'todo/write',
         time: Date.now() - 100000,
         data: { todos: [{ content: '一个很长的子任务', status: 'in_progress' }] },
-      })
-    }
-    assert.match(guard({ name: 'ops_bash', agent }), /拆分/)
-    for (const cb of mock.listeners['session/event'] || []) {
-      cb(guardSession, {
-        type: 'todo/write',
-        time: Date.now(),
-        data: {
-          todos: [
-            { content: '一个很长的子任务：读取代码', status: 'in_progress' },
-            { content: '一个很长的子任务：修改代码', status: 'pending' },
-          ],
-        },
       })
     }
     assert.equal(guard({ name: 'ops_bash', agent }), undefined)
@@ -275,18 +265,6 @@ test('plugin registers tools, routes, system prompt and widget injection', async
             toolCallId: 'guard-fail',
             isError: true,
             content: [{ type: 'text', text: 'missing file' }],
-          },
-        },
-      })
-    }
-    assert.match(guard({ name: 'ops_bash', agent }), /进展播报/)
-    for (const cb of mock.listeners['session/event'] || []) {
-      cb(guardSession, {
-        type: 'assistant/message',
-        time: now + 20,
-        data: {
-          message: {
-            content: [{ type: 'text', text: '读取失败：文件不存在。我将改用 glob 找到正确路径后继续。' }],
           },
         },
       })

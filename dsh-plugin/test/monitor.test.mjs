@@ -82,9 +82,10 @@ test('session monitor tracks turn, tools, todos, errors and ETA automatically', 
   assert.equal(state.currentSession.todo.current.elapsedMs, 2000)
   // No completed todo yet: fall back to completed tool durations (median ~1s)
   // and mark the result as a coarse estimate instead of hiding it.
-  assert.equal(state.currentSession.todo.etaSeconds, 2)
+  assert.equal(state.currentSession.todo.etaSeconds, 3)
   assert.equal(state.currentSession.todo.etaBasis, 'tool-history')
   assert.equal(state.currentSession.todo.etaIsCoarse, true)
+  assert.equal(state.currentSession.todo.etaReestimated, true)
 
   monitor.onSessionEvent(session, event('todo/write', 9000, {
     todos: [
@@ -183,6 +184,35 @@ test('todo ETA falls back to tool history and ignores a long first task once qui
   assert.equal(state.currentSession.todo.etaIsCoarse, true)
   assert.equal(state.currentSession.todo.items[1].durationMs, 2000)
   assert.equal(state.currentSession.todo.items[2].estimateSeconds, 2)
+})
+
+test('overrun estimates are recalculated instead of staying exceeded', () => {
+  let now = 1000
+  const monitor = new SessionMonitor({ now: () => now })
+  const session = makeSession('s-reestimate', 'C:/work/reestimate')
+
+  monitor.onSessionEvent(session, event('turn/start', 1000, { turn: 1 }))
+  monitor.onSessionEvent(session, event('todo/write', 2000, {
+    todos: [
+      { content: '长任务', status: 'in_progress' },
+      { content: '待办', status: 'pending' },
+    ],
+  }))
+  monitor.onSessionEvent(session, event('step/start', 2000, { turn: 1, step: 1 }))
+
+  now = 42000
+  const state = monitor.publicState()
+  // Default todo baseline is 30s; active has run 40s: expected total max(60s, 60s),
+  // active remainder 20s + pending 30s = 50s.
+  assert.equal(state.currentSession.todo.etaReestimated, true)
+  assert.equal(state.currentSession.todo.etaSeconds, 50)
+  assert.equal(state.currentSession.todo.items[0].estimateSeconds, 60)
+  assert.equal(state.currentSession.todo.items[0].reestimated, true)
+  // Model baseline is 20s; 40s elapsed -> refreshed estimate 60s, 20s remaining.
+  assert.equal(state.currentSession.stage.type, 'model')
+  assert.equal(state.currentSession.stage.reestimated, true)
+  assert.equal(state.currentSession.stage.estimatedTotalMs, 60000)
+  assert.equal(state.currentSession.stage.etaSeconds, 20)
 })
 
 test('long todo detection uses elapsed time and tool count, and clears after re-splitting', () => {

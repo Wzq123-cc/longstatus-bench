@@ -12,7 +12,7 @@
     "#" + ROOT_ID + ", #" + MODAL_ID + " { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #111827; }",
     "#" + ROOT_ID + " *, #" + MODAL_ID + " * { box-sizing: border-box; }",
     "#" + ROOT_ID + " { position: fixed; right: 22px; bottom: 96px; z-index: 2147483000; }",
-    ".dsh-ls-pill { display: flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 999px; border: 1px solid #111827; background: #ffffff; color: #111827; font: inherit; font-size: 12px; font-weight: 600; box-shadow: 0 8px 28px rgba(17,24,39,.16); cursor: pointer; }",
+    ".dsh-ls-pill { display: flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 999px; border: 1px solid #111827; background: #ffffff; color: #111827; font: inherit; font-size: 12px; font-weight: 600; box-shadow: 0 8px 28px rgba(17,24,39,.16); cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }",
     ".dsh-ls-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; display: inline-block; flex: 0 0 auto; }",
     ".dsh-ls-card { display: none; position: absolute; right: 0; bottom: 56px; width: 366px; background: #ffffff; border: 1px solid #d1d5db; border-radius: 14px; box-shadow: 0 18px 50px rgba(17,24,39,.18); overflow: hidden; }",
     ".dsh-ls-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; }",
@@ -32,6 +32,7 @@
     ".dsh-ls-note { display: none; white-space: pre-line; font-size: 11.5px; line-height: 1.5; padding: 6px 8px; border-radius: 7px; border: 1px solid #e5e7eb; background: #f8fafc; color: #374151; overflow-wrap: anywhere; }",
     ".dsh-ls-note.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }",
     ".dsh-ls-note.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
+    ".dsh-ls-legend { font-size: 10.5px; line-height: 1.45; color: #6b7280; overflow-wrap: anywhere; }",
     ".dsh-ls-alert-line { display: none; font-size: 11.5px; line-height: 1.45; padding: 6px 8px; border-radius: 7px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; overflow-wrap: anywhere; }",
     ".dsh-ls-alert-line.tone-error { color: #991b1b; background: #fef2f2; border-color: #fecaca; }",
     ".dsh-ls-alert-line.tone-ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }",
@@ -142,7 +143,10 @@
   function etaLabel(plan) {
     if (!plan) return "";
     if (plan.etaSeconds === null || plan.etaSeconds === undefined) return "预计剩余 —";
-    return (plan.etaIsCoarse ? "粗估剩余 " : "预计剩余 ") + fmtEta(plan.etaSeconds);
+    var prefix = plan.etaReestimated
+      ? "已重估剩余 "
+      : (plan.etaIsCoarse ? "粗估剩余 " : "预计剩余 ");
+    return prefix + fmtEta(plan.etaSeconds);
   }
 
   function itemTimeText(item) {
@@ -152,8 +156,11 @@
     }
     if (item.status === "in_progress") {
       if (item.elapsedMs === null || item.elapsedMs === undefined) return "";
+      if (item.estimateSeconds === null || item.estimateSeconds === undefined) {
+        return "已用 " + fmtDuration(item.elapsedMs);
+      }
       return "已用 " + fmtDuration(item.elapsedMs) +
-        (item.estimateSeconds !== null && item.estimateSeconds !== undefined ? " · 估 " + fmtEstimate(item.estimateSeconds) : "");
+        (item.reestimated ? " · 重估总 " : " · 估 ") + fmtEstimate(item.estimateSeconds);
     }
     if (item.status === "pending") {
       return item.estimateSeconds !== null && item.estimateSeconds !== undefined ? "约 " + fmtEstimate(item.estimateSeconds) : "";
@@ -205,8 +212,11 @@
       }
     }
     if (stage.typicalMs !== null && stage.typicalMs !== undefined) {
-      if (stage.over) {
-        text += " · 已超过阶段粗估 " + fmtDuration(stage.typicalMs);
+      if (stage.reestimated) {
+        text += " · 已按实际耗时重估，粗估还需 " + fmtEta(stage.etaSeconds) +
+          (stage.estimatedTotalMs !== null && stage.estimatedTotalMs !== undefined
+            ? "（总约 " + fmtDuration(stage.estimatedTotalMs) + "）"
+            : "");
       } else {
         text += " · 阶段粗估还需 " + fmtEta(stage.etaSeconds) +
           (stage.coarse ? "（粗估）" : "");
@@ -299,10 +309,10 @@
     cardBar.appendChild(cardBarFill);
     var metaLine = mk("div", "dsh-ls-meta", "自动跟踪当前会话的 turn / tool / todo 事件");
     var forceRow = mk("div", "dsh-ls-force-row");
-    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制 todo 计划（未写/超长/缺进展时拦截）"));
+    forceRow.appendChild(mk("span", "dsh-ls-force-label", "强制 todo 计划（未写 todo 时拦截）"));
     var forceBtn = mk("button", "dsh-ls-btn", "关");
     forceBtn.type = "button";
-    forceBtn.title = "开启后：没有 todo 计划时拒绝非 todo_write 工具；当前子任务运行超过约 90 秒或 3 个工具调用时要求先拆分；长任务/失败/重试后没有先用文字向用户说明时，下一次工具调用会被拦截一次。简单问题可关闭";
+    forceBtn.title = "开启后：没有 todo 计划时拒绝非 todo_write 工具；长任务拆分和进展播报只提示，不会额外拦截工具调用。简单问题可关闭";
     forceRow.appendChild(forceBtn);
     var mini = mk("div", "dsh-ls-mini");
 
@@ -315,6 +325,8 @@
     cardBody.appendChild(progressNote);
     cardBody.appendChild(alertLine);
     cardBody.appendChild(cardBar);
+    var legendLine = mk("div", "dsh-ls-legend", "");
+    cardBody.appendChild(legendLine);
     cardBody.appendChild(metaLine);
     cardBody.appendChild(forceRow);
     cardBody.appendChild(mini);
@@ -338,7 +350,7 @@
     mTitleWrap.appendChild(mk("div", "dsh-ls-modal-sub", "自动监听所有 DSH 会话 · 无需调用工具 · 页面刷新不影响监听"));
     var mForce = mk("button", "dsh-ls-btn", "强制 todo：关");
     mForce.type = "button";
-    mForce.title = "强制 todo 计划开关（未写、超长未拆或缺进展说明时拦截）";
+    mForce.title = "强制 todo 计划开关（未写 todo 时拦截；拆分/播报仅提示）";
     var mClose = mk("button", "dsh-ls-btn dsh-ls-btn-icon", "×");
     mClose.type = "button";
     mClose.title = "关闭";
@@ -407,11 +419,111 @@
       document.documentElement.style.overflow = prevOverflow;
     }
 
+    var POS_KEY = "dsh-longstatus-pill-pos-v1";
+    var dragState = null;
+    var suppressPillClick = false;
+    function clampRootPos(x, y) {
+      var margin = 6;
+      var w = pill.offsetWidth || 110;
+      var h = pill.offsetHeight || 36;
+      var maxX = Math.max(margin, window.innerWidth - w - margin);
+      var maxY = Math.max(margin, window.innerHeight - h - margin);
+      return { x: Math.max(margin, Math.min(maxX, x)), y: Math.max(margin, Math.min(maxY, y)) };
+    }
+    function applyRootPos(x, y) {
+      var p = clampRootPos(x, y);
+      root.style.left = p.x + "px";
+      root.style.top = p.y + "px";
+      root.style.right = "auto";
+      root.style.bottom = "auto";
+      return p;
+    }
+    function saveRootPos(x, y) {
+      try { localStorage.setItem(POS_KEY, JSON.stringify({ x: x, y: y })); } catch (_) {}
+    }
+    function restoreRootPos() {
+      try {
+        var raw = localStorage.getItem(POS_KEY);
+        if (!raw) return;
+        var pos = JSON.parse(raw);
+        if (pos && typeof pos.x === "number" && typeof pos.y === "number") applyRootPos(pos.x, pos.y);
+      } catch (_) {}
+    }
+    function shiftRootIntoView() {
+      try {
+        var rootRect = root.getBoundingClientRect();
+        var cardRect = card.getBoundingClientRect();
+        var shiftX = 0;
+        var shiftY = 0;
+        if (cardRect.left < 6) shiftX = 6 - cardRect.left;
+        else if (cardRect.right > window.innerWidth - 6) shiftX = window.innerWidth - 6 - cardRect.right;
+        if (cardRect.top < 6) shiftY = 6 - cardRect.top;
+        else if (cardRect.bottom > window.innerHeight - 6) shiftY = window.innerHeight - 6 - cardRect.bottom;
+        if (shiftX || shiftY) applyRootPos(rootRect.left + shiftX, rootRect.top + shiftY);
+      } catch (_) {}
+    }
+    pill.title = "拖动可移动；点击打开 LongStatus 任务监视";
+    pill.addEventListener("pointerdown", function (event) {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      suppressPillClick = false;
+      var rect = root.getBoundingClientRect();
+      dragState = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        rootX: rect.left,
+        rootY: rect.top,
+        lastX: rect.left,
+        lastY: rect.top,
+        moved: false
+      };
+      try { pill.setPointerCapture(event.pointerId); } catch (_) {}
+      pill.style.cursor = "grabbing";
+    });
+    pill.addEventListener("pointermove", function (event) {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      var dx = event.clientX - dragState.startX;
+      var dy = event.clientY - dragState.startY;
+      if (!dragState.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      dragState.moved = true;
+      var p = applyRootPos(dragState.rootX + dx, dragState.rootY + dy);
+      dragState.lastX = p.x;
+      dragState.lastY = p.y;
+      event.preventDefault();
+    });
+    function endPillDrag(event) {
+      if (!dragState) return;
+      if (event && event.pointerId !== undefined && event.pointerId !== dragState.pointerId) return;
+      var moved = dragState.moved;
+      var lastX = dragState.lastX;
+      var lastY = dragState.lastY;
+      dragState = null;
+      pill.style.cursor = "";
+      try { pill.releasePointerCapture(event.pointerId); } catch (_) {}
+      if (moved) {
+        suppressPillClick = true;
+        saveRootPos(lastX, lastY);
+      }
+    }
+    pill.addEventListener("pointerup", endPillDrag);
+    pill.addEventListener("pointercancel", endPillDrag);
     pill.addEventListener("click", function () {
+      if (suppressPillClick) {
+        suppressPillClick = false;
+        return;
+      }
       card.style.display = "block";
       pill.style.display = "none";
+      shiftRootIntoView();
       poll();
     });
+    window.addEventListener("resize", function () {
+      if (root.style.left && root.style.top) {
+        var rect = root.getBoundingClientRect();
+        applyRootPos(rect.left, rect.top);
+      }
+    });
+    restoreRootPos();
     closeCardBtn.addEventListener("click", function () {
       card.style.display = "none";
       pill.style.display = "flex";
@@ -568,8 +680,7 @@
         longHint.style.display = "block";
         longHint.textContent =
           "长任务进行中：已运行 " + fmtDuration(plan.current && plan.current.elapsedMs) +
-          "，建议用 todo_write 拆成更小的子任务" +
-          (forceOn ? "（强制模式会在下一次非 todo_write 工具调用前要求重拆）" : "");
+          "，建议在自然检查点用 todo_write 拆成更小的子任务（不增加额外往返）";
       } else {
         longHint.style.display = "none";
         longHint.textContent = "";
@@ -614,8 +725,23 @@
       }
 
       if (!current) {
+        legendLine.textContent = "";
         metaLine.textContent = "等待 DSH 会话活动… 自动监听所有项目，无需调用任何工具。";
       } else {
+        var legendParts = [];
+        if (currentStage) {
+          var stageLegend = "细条：当前阶段时间（粗估；黄=正常，红=已重估）";
+          if (currentStage.etaSeconds !== null && currentStage.etaSeconds !== undefined) {
+            stageLegend += "，还需 " + fmtEta(currentStage.etaSeconds);
+          }
+          legendParts.push(stageLegend);
+        }
+        if (plan) {
+          legendParts.push("粗条：todo 总进度 " + plan.completed + "/" + plan.total + "，" + etaLabel(plan));
+        } else {
+          legendParts.push("暂无 todo 计划，不绘制总进度条");
+        }
+        legendLine.textContent = legendParts.join(" · ");
         var parts = [];
         if (current.status === "running" && current.turnElapsedMs !== null && current.turnElapsedMs !== undefined) {
           parts.push("本轮用时 " + fmtDuration(current.turnElapsedMs));
@@ -721,7 +847,7 @@
           "div",
           "dsh-ls-hint",
           "长任务进行中：当前子任务已用 " + fmtDuration(plan.current && plan.current.elapsedMs) +
-            "，建议在 todo_write 中拆成更小的子任务。",
+            "，建议在自然检查点拆成更小的子任务（不增加额外往返）。",
         );
         longHint.style.display = "block";
         wrap.appendChild(longHint);

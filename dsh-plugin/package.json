@@ -1,7 +1,7 @@
 {
   "name": "dsh-longstatus-monitor",
   "version": "0.10.0",
-  "description": "DSH 自动任务监视插件：安装即自动显示每个会话的真实 todo x/y、当前工具和失败/停滞告警，不编造进度；长任务会提示并在强制模式下要求重拆/播报进展，剩余时间给出粗估；可选强制 todo 门禁与下载增强。",
+  "description": "DSH 自动任务监视插件：安装即自动显示每个会话的真实 todo x/y、当前工具和失败/停滞告警，不编造进度；长任务只提示自然拆分与进展播报，超时自动重估，进度条带粗估时间与图例，浮标可拖动；可选强制未写 todo 门禁与下载增强。",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {

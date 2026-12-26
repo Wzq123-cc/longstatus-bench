@@ -29,6 +29,12 @@ function median(values) {
   return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
 }
 
+// When a phase exceeds its rough estimate, keep giving the user a refreshed
+// estimate instead of leaving a red "exceeded" bar with no remaining time.
+function extendedEstimateMs(elapsedMs, baseMs) {
+  return Math.max(baseMs * 2, Math.ceil(elapsedMs * 1.5))
+}
+
 function nowMs() {
   return Date.now()
 }
@@ -799,13 +805,19 @@ export class SessionMonitor {
     const baseline = this._todoBaselineMs(state)
     let pending = 0
     let remainingMs = 0
+    let reestimated = false
     for (const item of items) {
       if (item.status === 'pending') {
         pending += 1
         remainingMs += baseline.ms
       } else if (item.status === 'in_progress') {
         const elapsed = Number.isFinite(item.elapsedMs) ? item.elapsedMs : 0
-        remainingMs += Math.max(0, baseline.ms - elapsed)
+        let expected = baseline.ms
+        if (elapsed >= baseline.ms) {
+          reestimated = true
+          expected = extendedEstimateMs(elapsed, baseline.ms)
+        }
+        remainingMs += Math.max(0, expected - elapsed)
       }
     }
     const hasOpenItems = pending > 0 || items.some((item) => item.status === 'in_progress')
@@ -814,6 +826,7 @@ export class SessionMonitor {
       typicalSeconds: Math.max(1, Math.round(baseline.ms / 1000)),
       etaBasis: baseline.basis,
       etaIsCoarse: baseline.coarse && hasOpenItems,
+      etaReestimated: reestimated && hasOpenItems,
     }
   }
 
@@ -871,6 +884,13 @@ export class SessionMonitor {
         item.status === 'in_progress' &&
         elapsedMs !== null &&
         (elapsedMs >= this.todoSplitThresholdMs || toolCount >= this.todoSplitToolThreshold)
+      const baseMs = baseline.ms
+      let effectiveMs = baseMs
+      let reestimated = false
+      if (elapsedMs !== null && elapsedMs >= baseMs) {
+        reestimated = true
+        effectiveMs = extendedEstimateMs(elapsedMs, baseMs)
+      }
       return {
         content: item.content,
         status: item.status,
@@ -880,7 +900,10 @@ export class SessionMonitor {
             ? meta.durationMs
             : null,
         estimateSeconds:
-          item.status === 'pending' || item.status === 'in_progress' ? typicalSeconds : null,
+          item.status === 'pending' || item.status === 'in_progress'
+            ? Math.max(1, Math.round(effectiveMs / 1000))
+            : null,
+        reestimated,
         toolCount,
         longRunning,
       }
@@ -929,6 +952,8 @@ export class SessionMonitor {
         const typicalMs =
           typicalRaw !== null && typicalRaw > 0 ? Math.max(1000, typicalRaw) : this.defaultTodoEstimateMs
         const elapsedMs = currentToolElapsedMs || 0
+        const reestimated = elapsedMs >= typicalMs
+        const estimatedTotalMs = reestimated ? extendedEstimateMs(elapsedMs, typicalMs) : typicalMs
         stage = {
           type: 'tool',
           label: '工具执行',
@@ -936,10 +961,12 @@ export class SessionMonitor {
           name: currentTool.name,
           elapsedMs,
           typicalMs,
+          estimatedTotalMs,
+          reestimated,
           coarse: samples.length < 2,
-          progress: Math.max(0, Math.min(1, elapsedMs / typicalMs)),
-          over: elapsedMs >= typicalMs,
-          etaSeconds: Math.max(0, Math.round((typicalMs - elapsedMs) / 1000)),
+          progress: Math.max(0, Math.min(1, elapsedMs / estimatedTotalMs)),
+          over: reestimated,
+          etaSeconds: Math.max(0, Math.round((estimatedTotalMs - elapsedMs) / 1000)),
         }
       } else {
         const active = Boolean(modelPhase && modelPhase.active)
@@ -948,6 +975,8 @@ export class SessionMonitor {
           ? (modelPhase.textChars || 0) + (modelPhase.reasoningChars || 0) + (modelPhase.toolCallChars || 0)
           : 0
         const elapsedMs = modelElapsedMs || 0
+        const reestimated = elapsedMs >= modelTypicalMs
+        const estimatedTotalMs = reestimated ? extendedEstimateMs(elapsedMs, modelTypicalMs) : modelTypicalMs
         stage = {
           type: 'model',
           label: active
@@ -960,10 +989,12 @@ export class SessionMonitor {
           active,
           elapsedMs,
           typicalMs: modelTypicalMs,
+          estimatedTotalMs,
+          reestimated,
           coarse: modelTypicalIsCoarse,
-          progress: Math.max(0, Math.min(1, elapsedMs / modelTypicalMs)),
-          over: elapsedMs >= modelTypicalMs,
-          etaSeconds: Math.max(0, Math.round((modelTypicalMs - elapsedMs) / 1000)),
+          progress: Math.max(0, Math.min(1, elapsedMs / estimatedTotalMs)),
+          over: reestimated,
+          etaSeconds: Math.max(0, Math.round((estimatedTotalMs - elapsedMs) / 1000)),
           chunkCount,
           chars,
           firstChunkMs:
@@ -1066,6 +1097,7 @@ export class SessionMonitor {
         etaSeconds: estimate.etaSeconds,
         etaBasis: estimate.etaBasis,
         etaIsCoarse: estimate.etaIsCoarse,
+        etaReestimated: estimate.etaReestimated,
         typicalSeconds,
         longRunning: Boolean(currentTodo && currentTodo.longRunning),
         splitThresholdSeconds: Math.max(1, Math.round(this.todoSplitThresholdMs / 1000)),
