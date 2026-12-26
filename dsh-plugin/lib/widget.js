@@ -11,6 +11,7 @@
   var CSS = [
     "#" + ROOT_ID + ", #" + MODAL_ID + " { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #111827; }",
     "#" + ROOT_ID + " *, #" + MODAL_ID + " * { box-sizing: border-box; }",
+    "#" + ROOT_ID + ", #" + ROOT_ID + " *, #" + MODAL_ID + ", #" + MODAL_ID + " * { -webkit-app-region: no-drag; }",
     "#" + ROOT_ID + " { position: fixed; right: 22px; bottom: 96px; z-index: 2147483000; }",
     ".dsh-ls-pill { display: flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 999px; border: 1px solid #111827; background: #ffffff; color: #111827; font: inherit; font-size: 12px; font-weight: 600; box-shadow: 0 8px 28px rgba(17,24,39,.16); cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }",
     ".dsh-ls-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; display: inline-block; flex: 0 0 auto; }",
@@ -425,7 +426,7 @@
 
     var POS_KEY = "dsh-longstatus-pill-pos-v1";
     var dragState = null;
-    var suppressPillClick = false;
+    var suppressPillClickUntil = 0;
     var cardAnchor = null;
     function clampRootPos(x, y) {
       var margin = 6;
@@ -482,7 +483,7 @@
     pill.title = "拖动可移动；点击打开 LongStatus 任务监视";
     pill.addEventListener("pointerdown", function (event) {
       if (event.pointerType === "mouse" && event.button !== 0) return;
-      suppressPillClick = false;
+      suppressPillClickUntil = 0;
       var rect = root.getBoundingClientRect();
       dragState = {
         pointerId: event.pointerId,
@@ -508,7 +509,7 @@
       dragState.lastY = p.y;
       event.preventDefault();
     });
-    function endPillDrag(event) {
+    function endPillDrag(event, cancelled) {
       if (!dragState) return;
       if (event && event.pointerId !== undefined && event.pointerId !== dragState.pointerId) return;
       var moved = dragState.moved;
@@ -518,22 +519,28 @@
       pill.style.cursor = "";
       try { pill.releasePointerCapture(event.pointerId); } catch (_) {}
       if (moved) {
-        suppressPillClick = true;
+        suppressPillClickUntil = Date.now() + 250;
         saveRootPos(lastX, lastY);
+      } else if (!cancelled) {
+        suppressPillClickUntil = Date.now() + 250;
+        openCard();
       }
     }
-    pill.addEventListener("pointerup", endPillDrag);
-    pill.addEventListener("pointercancel", endPillDrag);
-    pill.addEventListener("click", function () {
-      if (suppressPillClick) {
-        suppressPillClick = false;
-        return;
-      }
+    pill.addEventListener("pointerup", function (event) { endPillDrag(event, false); });
+    pill.addEventListener("pointercancel", function (event) { endPillDrag(event, true); });
+    function openCard() {
       cardAnchor = pill.getBoundingClientRect();
       card.style.display = "block";
       pill.style.display = "none";
       positionCard(cardAnchor);
       poll();
+    }
+    pill.addEventListener("click", function () {
+      if (Date.now() < suppressPillClickUntil) {
+        suppressPillClickUntil = 0;
+        return;
+      }
+      openCard();
     });
     window.addEventListener("resize", function () {
       if (root.style.left && root.style.top) {
