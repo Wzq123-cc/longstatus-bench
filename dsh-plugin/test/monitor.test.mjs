@@ -208,27 +208,35 @@ test('overrun estimates are recalculated at each expiry and count down between t
   assert.equal(state.currentSession.todo.etaSeconds, 50)
   assert.equal(state.currentSession.todo.items[0].estimateSeconds, 60)
   assert.equal(state.currentSession.todo.items[0].reestimated, true)
+  assert.equal(state.currentSession.todo.items[0].estimateCount, 2)
+  assert.equal(state.currentSession.todo.etaEstimateCount, 2)
   // Model baseline is 20s; 40s elapsed -> refreshed estimate 60s, 20s remaining.
   assert.equal(state.currentSession.stage.type, 'model')
   assert.equal(state.currentSession.stage.reestimated, true)
   assert.equal(state.currentSession.stage.estimatedTotalMs, 60000)
   assert.equal(state.currentSession.stage.etaSeconds, 20)
+  assert.equal(state.currentSession.stage.estimateCount, 2)
 
   // Between expiries the estimate stays fixed and the remaining time counts down.
   now = 50000
   const midway = monitor.publicState()
   assert.equal(midway.currentSession.stage.estimatedTotalMs, 60000)
   assert.equal(midway.currentSession.stage.etaSeconds, 12)
+  assert.equal(midway.currentSession.stage.estimateCount, 2)
   assert.equal(midway.currentSession.todo.items[0].estimatedTotalMs, 60000)
   assert.equal(midway.currentSession.todo.etaSeconds, 42)
+  assert.equal(midway.currentSession.todo.etaEstimateCount, 2)
 
-  // Reaching that estimate triggers another re-estimate (60s -> 90s).
+  // Reaching that estimate triggers another re-estimate (60s -> 90s, third estimate).
   now = 62000
   const again = monitor.publicState()
   assert.equal(again.currentSession.stage.estimatedTotalMs, 90000)
   assert.equal(again.currentSession.stage.etaSeconds, 30)
+  assert.equal(again.currentSession.stage.estimateCount, 3)
   assert.equal(again.currentSession.todo.items[0].estimatedTotalMs, 90000)
+  assert.equal(again.currentSession.todo.items[0].estimateCount, 3)
   assert.equal(again.currentSession.todo.etaSeconds, 60)
+  assert.equal(again.currentSession.todo.etaEstimateCount, 3)
 })
 
 test('long todo detection uses elapsed time and tool count, and clears after re-splitting', () => {

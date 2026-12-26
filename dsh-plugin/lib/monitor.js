@@ -41,13 +41,24 @@ function extendedEstimateMs(elapsedMs, baseMs) {
 function refreshEstimate(holder, elapsedMs, baseMs) {
   let totalMs = Number.isFinite(holder && holder.reestimatedTotalMs) ? holder.reestimatedTotalMs : baseMs
   let reestimated = Number.isFinite(holder && holder.reestimatedTotalMs)
-  if (!Number.isFinite(elapsedMs)) return { totalMs, reestimated }
+  let estimateCount =
+    Number.isFinite(holder && holder.estimateCount) && holder.estimateCount >= 1
+      ? holder.estimateCount
+      : reestimated
+        ? 2
+        : 1
+  if (!Number.isFinite(elapsedMs)) return { totalMs, reestimated, estimateCount }
   while (elapsedMs >= totalMs) {
     totalMs = extendedEstimateMs(elapsedMs, baseMs)
-    if (holder) holder.reestimatedTotalMs = totalMs
+    estimateCount += 1
+    if (holder) {
+      holder.reestimatedTotalMs = totalMs
+      holder.estimateCount = estimateCount
+    }
     reestimated = true
   }
-  return { totalMs, reestimated }
+  if (holder && !Number.isFinite(holder.estimateCount)) holder.estimateCount = estimateCount
+  return { totalMs, reestimated, estimateCount }
 }
 
 function nowMs() {
@@ -204,6 +215,7 @@ function createSessionState(id, cwd = '') {
       lastDurationMs: null,
       lastFirstChunkMs: null,
       reestimatedTotalMs: null,
+      estimateCount: 1,
     },
     modelDurations: [],
     lastAssistantTextAt: null,
@@ -291,6 +303,7 @@ export class SessionMonitor {
       lastDurationMs: previous.lastDurationMs ?? null,
       lastFirstChunkMs: previous.lastFirstChunkMs ?? null,
       reestimatedTotalMs: null,
+      estimateCount: 1,
     }
   }
 
@@ -533,6 +546,7 @@ export class SessionMonitor {
         durationMs: null,
         toolCount: 0,
         reestimatedTotalMs: null,
+        estimateCount: 1,
       }
       const old = previous.get(item.content)
       if (item.status === 'in_progress') {
@@ -540,6 +554,7 @@ export class SessionMonitor {
           meta.startedAt = at
           meta.toolCount = 0
           meta.reestimatedTotalMs = null
+          meta.estimateCount = 1
         }
         meta.completedAt = null
         meta.durationMs = null
@@ -557,6 +572,7 @@ export class SessionMonitor {
           meta.durationMs = null
           meta.toolCount = 0
           meta.reestimatedTotalMs = null
+          meta.estimateCount = 1
         }
       }
       nextMeta.set(item.content, meta)
@@ -677,6 +693,7 @@ export class SessionMonitor {
         status: 'running',
         error: null,
         reestimatedTotalMs: null,
+        estimateCount: 1,
       })
       if (state.tools.length > MAX_SESSION_TOOLS) state.tools.shift()
       state.turnTools.total += 1
@@ -827,6 +844,7 @@ export class SessionMonitor {
     let pending = 0
     let remainingMs = 0
     let reestimated = false
+    let estimateCount = 1
     for (const item of items) {
       if (item.status === 'pending') {
         pending += 1
@@ -834,7 +852,9 @@ export class SessionMonitor {
       } else if (item.status === 'in_progress') {
         const elapsed = Number.isFinite(item.elapsedMs) ? item.elapsedMs : 0
         const expected = Number.isFinite(item.estimatedTotalMs) ? item.estimatedTotalMs : baseline.ms
+        const itemCount = Number.isFinite(item.estimateCount) ? item.estimateCount : 1
         if (item.reestimated) reestimated = true
+        estimateCount = Math.max(estimateCount, itemCount)
         remainingMs += Math.max(0, expected - elapsed)
       }
     }
@@ -845,6 +865,7 @@ export class SessionMonitor {
       etaBasis: baseline.basis,
       etaIsCoarse: baseline.coarse && hasOpenItems,
       etaReestimated: reestimated && hasOpenItems,
+      etaEstimateCount: estimateCount,
     }
   }
 
@@ -905,10 +926,12 @@ export class SessionMonitor {
       const baseMs = baseline.ms
       let effectiveMs = baseMs
       let reestimated = false
+      let estimateCount = 1
       if (item.status === 'in_progress' && elapsedMs !== null) {
         const estimate = refreshEstimate(meta || {}, elapsedMs, baseMs)
         effectiveMs = estimate.totalMs
         reestimated = estimate.reestimated
+        estimateCount = estimate.estimateCount
       }
       return {
         content: item.content,
@@ -923,6 +946,7 @@ export class SessionMonitor {
             ? Math.max(1, Math.round(effectiveMs / 1000))
             : null,
         estimatedTotalMs: item.status === 'completed' ? null : effectiveMs,
+        estimateCount: item.status === 'completed' ? null : estimateCount,
         reestimated,
         toolCount,
         longRunning,
@@ -984,6 +1008,7 @@ export class SessionMonitor {
           typicalMs,
           estimatedTotalMs,
           reestimated,
+          estimateCount: refreshed.estimateCount,
           coarse: samples.length < 2,
           progress: Math.max(0, Math.min(1, elapsedMs / estimatedTotalMs)),
           over: reestimated,
@@ -1013,6 +1038,7 @@ export class SessionMonitor {
           typicalMs: modelTypicalMs,
           estimatedTotalMs,
           reestimated,
+          estimateCount: refreshed.estimateCount,
           coarse: modelTypicalIsCoarse,
           progress: Math.max(0, Math.min(1, elapsedMs / estimatedTotalMs)),
           over: reestimated,
@@ -1120,6 +1146,7 @@ export class SessionMonitor {
         etaBasis: estimate.etaBasis,
         etaIsCoarse: estimate.etaIsCoarse,
         etaReestimated: estimate.etaReestimated,
+        etaEstimateCount: estimate.etaEstimateCount,
         typicalSeconds,
         longRunning: Boolean(currentTodo && currentTodo.longRunning),
         splitThresholdSeconds: Math.max(1, Math.round(this.todoSplitThresholdMs / 1000)),

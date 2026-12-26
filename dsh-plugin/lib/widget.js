@@ -147,7 +147,8 @@
     var prefix = plan.etaReestimated
       ? "已重估剩余 "
       : (plan.etaIsCoarse ? "粗估剩余 " : "预计剩余 ");
-    return prefix + fmtEta(plan.etaSeconds);
+    var count = Number(plan.etaEstimateCount) >= 1 ? plan.etaEstimateCount : 1;
+    return prefix + fmtEta(plan.etaSeconds) + "（第 " + count + " 次粗估）";
   }
 
   function itemTimeText(item) {
@@ -160,8 +161,11 @@
       if (item.estimateSeconds === null || item.estimateSeconds === undefined) {
         return "已用 " + fmtDuration(item.elapsedMs);
       }
+      var countSuffix = item.reestimated && Number(item.estimateCount) > 1
+        ? "（第 " + item.estimateCount + " 次粗估）"
+        : "";
       return "已用 " + fmtDuration(item.elapsedMs) +
-        (item.reestimated ? " · 重估总 " : " · 估 ") + fmtEstimate(item.estimateSeconds);
+        (item.reestimated ? " · 重估总 " : " · 估 ") + fmtEstimate(item.estimateSeconds) + countSuffix;
     }
     if (item.status === "pending") {
       return item.estimateSeconds !== null && item.estimateSeconds !== undefined ? "约 " + fmtEstimate(item.estimateSeconds) : "";
@@ -213,14 +217,15 @@
       }
     }
     if (stage.typicalMs !== null && stage.typicalMs !== undefined) {
+      var count = Number(stage.estimateCount) >= 1 ? stage.estimateCount : 1;
       if (stage.reestimated) {
-        text += " · 已按实际耗时重估，粗估还需 " + fmtEta(stage.etaSeconds) +
+        text += " · 第 " + count + " 次粗估，还需 " + fmtEta(stage.etaSeconds) +
           (stage.estimatedTotalMs !== null && stage.estimatedTotalMs !== undefined
             ? "（总约 " + fmtDuration(stage.estimatedTotalMs) + "）"
             : "");
       } else {
         text += " · 阶段粗估还需 " + fmtEta(stage.etaSeconds) +
-          (stage.coarse ? "（粗估）" : "");
+          "（" + (stage.coarse ? "粗估，" : "") + "第 " + count + " 次）";
       }
     }
     return text;
@@ -757,7 +762,8 @@
       } else {
         var legendParts = [];
         if (currentStage) {
-          var stageLegend = "细条：当前阶段时间（粗估；黄=正常，红=已重估）";
+          var stageCount = Number(currentStage.estimateCount) >= 1 ? currentStage.estimateCount : 1;
+          var stageLegend = "细条：当前阶段时间（黄=正常，红=已重估；第 " + stageCount + " 次粗估）";
           if (currentStage.etaSeconds !== null && currentStage.etaSeconds !== undefined) {
             stageLegend += "，还需 " + fmtEta(currentStage.etaSeconds);
           }
